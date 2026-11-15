@@ -36,7 +36,7 @@ def main():
             else:
                 assert abs(referencia[chave] - neutra[chave]) < 1e-7, (
                     semente, chave, referencia[chave], neutra[chave])
-    assert VERSAO_GENOMA == 'neat_v1'
+    assert VERSAO_GENOMA == 'neatpython_v1'
     print('OK: 4 cenários, sensores sem Boids e genoma neutro equivalente.')
 
 

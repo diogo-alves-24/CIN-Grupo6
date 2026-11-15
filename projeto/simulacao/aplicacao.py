@@ -11,7 +11,7 @@ from simulacao.rede_neuronal import carregar_genoma
 # exatamente a dinâmica em que a rede foi treinada e avaliada.
 PASSO_SIMULACAO = 0.05
 
-FICHEIRO_GENOMA = Path(__file__).resolve().parent.parent / 'melhor_genoma.npz'
+FICHEIRO_GENOMA = Path(__file__).resolve().parent.parent / 'melhor_genoma.pkl'
 
 
 def criar_simulacao(indice, cenario='agrupado'):

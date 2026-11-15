@@ -1,2 +1,3 @@
 pygame>=2.5,<3
 numpy>=1.26,<3
+neat-python>=2.0

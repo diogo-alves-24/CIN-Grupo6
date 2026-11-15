@@ -4,7 +4,7 @@ Simulador de formigas em **Python + Pygame + NumPy**. Mantém três modos:
 
 - **Aleatório:** Random Walk, sem coordenação.
 - **Combinado:** procura e regresso com feromonas, sensores locais e fuga de ciclos. **Não usa Boids.** O nome é mantido para facilitar a comparação com as versões anteriores.
-- **Neuroevolução:** uma rede neuronal evoluída por **NEAT** (topologia e pesos), com 6 saídas — 3 para a procura e 3 para o regresso — que ajustam direção e velocidade do controlador Combinado. Substitui as duas MLP fixas 28–10–3 da versão anterior.
+- **Neuroevolução:** uma rede neuronal evoluída por **NEAT**, através da biblioteca [neat-python](https://neat-python.readthedocs.io/) (topologia e pesos), com 6 saídas — 3 para a procura e 3 para o regresso — que ajustam direção e velocidade do controlador Combinado. Substitui as duas MLP fixas 28–10–3 da versão anterior.
 
 ## Instalação
 
@@ -17,23 +17,20 @@ Modo Neuroevolução só aparece operacional depois de executar `python treinar.
 
 **Controlos:** `1/2/3` selecionam o modo; `P` velocidade (1x, 2x, 4x, 8x), `T` tipo de feromona, `F` visibilidade das feromonas, `S` sensores, `H` painel, `Espaço` pausa, `R` reinicia, `C` alterna cenário e reinicia, `M` menu, `ESC` sai.
 
-## Neuroevolução com NEAT
+## Neuroevolução com NEAT (neat-python)
 
-Implementação própria em NumPy (`simulacao/neat.py`), sem dependências novas.
+A evolução é feita pela biblioteca **neat-python** (≥ 2.0). Configuração em `neat_config.ini`; ligação ao projeto em `simulacao/evolucao.py` e `simulacao/rede_neuronal.py`.
 
 | Componente | Decisão |
 | --- | --- |
-| Genoma | viéses dos nós + conexões com **número de inovação**; só redes *feedforward* (a memória já entra como sinais locais) |
-| Rede | 28 entradas locais, 6 saídas `tanh`: 0–2 usadas sem recurso, 3–5 com recurso (lateral, frontal, velocidade); nós ocultos criados pela evolução |
-| Topologia inicial | mínima: entradas ligadas às saídas (168 pesos + 6 viéses). Indivíduo 0 = genoma neutro (tudo a zero = Combinado) |
-| Mutação | pesos/viéses (gaussiana, em dois níveis, escalada pela mutação adaptativa), **adicionar conexão** (sem ciclos), **adicionar nó** (divide uma conexão), ativar/desativar |
-| Cruzamento | alinhado por inovação; o filho herda a topologia do progenitor mais apto |
-| Especiação | distância δ = c₁·E + c₂·D + c₃·W̄; o **limiar adapta-se** para manter `--especies-alvo` espécies; *fitness sharing* |
-| Seleção | elitismo global (2), campeão de espécies com ≥ 5 membros, sobrevivência de 30 %, extinção por estagnação (protege as 2 melhores espécies) |
+| Genoma | 28 entradas locais (chaves -1..-28), 6 saídas `tanh` (chaves 0..5): 0–2 na procura, 3–5 no regresso; só redes *feedforward* |
+| Topologia inicial | `full_direct`: entradas ligadas às saídas, pesos e viéses ≈ N(0, 0,05). O indivíduo 0 é o **genoma neutro** (tudo a zero = Combinado) |
+| Mutação | pesos/viéses (taxa 0,15; σ 0,10), adicionar conexão (0,15), adicionar nó (0,05), ativar/desativar (0,01) |
+| Seleção | especiação da neat-python, elitismo de 1 por espécie, sobrevivência 30 %, estagnação de 15 gerações (protege 2 espécies) |
+| Limiar de compatibilidade | adaptado por geração (`AjusteLimiar`) para manter ~5 espécies, porque a distância da neat-python é normalizada pelo tamanho do genoma |
+| Rede em simulação | o genoma é convertido numa rede NumPy equivalente (a `FeedForwardNetwork` da biblioteca é Python puro e seria o gargalo). A equivalência é testada em `testar_neat.py` |
 
-Mantêm-se: fitness multiobjetivo, avaliação robusta (80 % média + 20 % pior quartil), sonda de treino para a mutação adaptativa, validação independente, currículo e paralelismo. Deixou de haver imigrantes aleatórios: a diversidade vem da especiação.
-
-Parâmetros novos de `treinar.py`: `--p-nova-ligacao`, `--p-novo-no`, `--especies-alvo`, `--estagnacao`, `--ligacao-inicial`. `historico_treino.json` regista agora espécies, limiar de compatibilidade e complexidade (nós/conexões) da elite e média da população.
+Mantêm-se: fitness multiobjetivo, avaliação robusta (80 % média + 20 % pior quartil) e avaliação dos genomas em paralelo.
 
 ## Alterações da versão v8
 
@@ -87,10 +84,8 @@ Mantém a memória de 5 segundos de deslocamento/rotação, e deteta bloqueio po
 
 ### 5. Evolução (ver secção NEAT acima)
 
-- **Mutação adaptativa:** quando não há melhoria durante `--paciencia-mutacao` gerações numa sonda fixa formada apenas por sementes de treino, aumenta a amplitude até 3x. Não usa a validação para adaptar a mutação.
-- **Avaliação robusta:** 80% da fitness média + 20% da média do pior quartil das sementes.
-- Suporte opcional a **currículo** de mapas (`--curriculo`): `proximo` → `agrupado` → `disperso` → `distante` → `variado`. A validação continua sempre variada e independente.
-- Treino sem Pygame desenhar e possibilidade de vários processos (`--processos`).
+- **Avaliação robusta:** 80% da fitness média + 20% da média do pior quartil das sementes (com 4 sementes, a pior).
+- Treino sem Pygame a desenhar e com vários processos (`--processos`).
 
 ## Testes rápidos
 
@@ -98,27 +93,26 @@ Mantém a memória de 5 segundos de deslocamento/rotação, e deteta bloqueio po
 python testar_fitness.py
 python testar_projeto.py
 python testar_neat.py
-python treinar.py --geracoes 2 --populacao 4 --duracao 30 \
-  --sementes 100 101 102 103 --validacao 9001 9002 --processos 1
 ```
 
-Estes testes validam a execução e algumas propriedades do código, **não** demonstram melhoria face ao Combinado.
+Estes testes validam a execução e propriedades do código (por exemplo, que a rede NumPy coincide com a da neat-python), **não** demonstram melhoria face ao Combinado.
 
 ## Treinar o modelo
 
-Experiência com mapas variados, 180 segundos:
-
 ```bash
-python treinar.py --geracoes 30 --populacao 60 --duracao 180 \
-  --sementes 101 102 103 104 105 106 107 108 \
-  --sementes-por-geracao 4 \
-  --validacao 9001 9002 9003 9004 \
-  --processos 4
+python treinar.py --geracoes 40 --populacao 50 --duracao 180 --processos 4
 ```
 
-Para comparar o efeito do currículo, acrescenta `--curriculo`. Se a tarefa com 180 s for demasiado difícil e houver poucas entregas, testa primeiro `--duracao 300`; não assumas que 180 s dá sempre melhor treino. Antes de aumentar para 60 indivíduos, valida o desempenho com 12–30.
+Opcionalmente podes escolher as sementes de treino (por omissão `101 102 103 104`, que dão um mapa de cada cenário, porque o cenário é `semente % 4`):
 
-São gerados `melhor_genoma.npz` (genoma NEAT, versão `neat_v1`) e `historico_treino.json`.
+```bash
+python treinar.py --geracoes 40 --populacao 50 --duracao 180 --processos 4 \
+  --sementes 101 102 103 104 105 106 107 108
+```
+
+Todos os genomas são avaliados nas mesmas sementes em todas as gerações. Cada geração custa `população × nº de sementes` simulações. Não uses sementes que vais usar no benchmark (por omissão 7001–7020). As restantes escolhas estão fixas: os pesos da seleção nas constantes de `treinar.py` e os parâmetros evolutivos em `neat_config.ini`.
+
+São gerados `melhor_genoma.pkl` (melhor genoma de sempre, versão `neatpython_v1`) e `historico_treino.json`. Não há conjunto de validação: o genoma guardado pode estar sobreajustado às arenas das sementes de treino, por isso mede o ganho real com o benchmark.
 
 ## Benchmark com sementes nunca usadas
 
@@ -128,4 +122,4 @@ python avaliar.py --duracao 180 --sementes 7001 7002 7003 7004 7005 7006 7007 70
 
 O benchmark faz comparações emparelhadas entre Random Walk, Combinado e Neuroevolução, com **as mesmas sementes e cenários**, e produz diferenças e intervalos de confiança bootstrap. Também podes forçar `--cenario agrupado` para medir só o mapa original.
 
-**Importante:** compara sempre treino e benchmark com a mesma duração e os mesmos pesos de fitness. Genomas e pontuações de versões anteriores devem ser tratados como experiências separadas. O facto de o código executar corretamente não demonstra que o modelo neuronal já supera o Combinado; são necessários resultados em sementes novas.
+**Importante:** compara sempre treino e benchmark com a mesma duração e os mesmos pesos de fitness. Genomas (`.npz` MLP ou NEAT próprio) e pontuações de versões anteriores devem ser tratados como experiências separadas. O facto de o código executar corretamente não demonstra que o modelo neuronal já supera o Combinado; são necessários resultados em sementes novas.

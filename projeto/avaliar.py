@@ -17,7 +17,7 @@ import multiprocessing as mp
 from pathlib import Path
 import numpy as np
 from simulacao.avaliacao import simular
-from simulacao.rede_neuronal import carregar_genoma
+from simulacao.rede_neuronal import carregar_genoma, resumo_genoma
 
 PASTA = Path(__file__).resolve().parent
 METRICAS = ('fitness', 'entregues', 't50', 't100', 't_transp', 'conclusao_rapida',
@@ -44,7 +44,7 @@ def main():
     p.add_argument('--duracao', type=float, default=300.0)
     p.add_argument('--passo', type=float, default=0.05)
     p.add_argument('--sementes', type=int, nargs='+', default=list(range(7001, 7021)))
-    p.add_argument('--genoma', type=Path, default=PASTA / 'melhor_genoma.npz')
+    p.add_argument('--genoma', type=Path, default=PASTA / 'melhor_genoma.pkl')
     p.add_argument('--processos', type=int, default=max(1, (os.cpu_count() or 2) - 1))
     p.add_argument('--cenario', choices=('variado', 'proximo', 'agrupado', 'disperso', 'distante'),
                    default='variado')
@@ -58,10 +58,10 @@ def main():
             genoma = carregar_genoma(a.genoma)
         except ValueError as erro:
             raise SystemExit(str(erro))
-        print(f'Genoma NEAT carregado: {genoma.resumo()}')
+        print(f'Genoma neat-python carregado: {resumo_genoma(genoma)}')
         modos.append('Neuroevolução')
     else:
-        print('Aviso: sem melhor_genoma.npz — a saltar a Neuroevolução (corre treinar.py).')
+        print('Aviso: sem melhor_genoma.pkl — a saltar a Neuroevolução (corre treinar.py).')
 
     tarefas = [(m, s, a.duracao, a.passo, genoma, a.cenario)
                for m in modos for s in a.sementes]

@@ -1,0 +1,55 @@
+$ /Users/diogoalves/miniconda3/envs/CIN/bin/python -u '/Users/diogoalves/Downloads/CIN-Grupo6 sequencial/projeto/treinar.py' --rede neat --ajuda com --geracoes 50 --populacao 50 --duracao 200.0 --processos 6 --semente-evolucao 2026 --pasta-saida '/Users/diogoalves/Downloads/CIN-Grupo6 sequencial/projeto/experiencias/noite' --sementes 101 102 103 104
+NEAT | com ajuda temporal | população 50 | 50 gerações | 200 s por simulação | 4 sementes por genoma [101, 102, 103, 104] (200 simulações por geração) | 6 processo(s)
+Genoma neutro (= RW + Feromonas) nas sementes de treino: fitness 18887.6 | entregas 21.0 | energia 9354
+Ger   1/50 | melhor  22356.1 média   7268.2 | entregas 23.5 cobertura 84.9% energia 8491 transporte 25.1s | esp 1 (limiar 0.1500) | rede 0 nós ocultos, 168/168 conexões ativas | 112s
+Ger   2/50 | melhor  28795.9 média  10338.9 | entregas 29.8 cobertura 87.3% energia 9284 transporte 28.3s | esp 1 (limiar 0.1364) | rede 0 nós ocultos, 168/169 conexões ativas | 227s
+Ger   3/50 | melhor  32246.1 média  11175.5 | entregas 32.5 cobertura 81.9% energia 7512 transporte 28.8s | esp 1 (limiar 0.1240) | rede 0 nós ocultos, 164/168 conexões ativas | 344s
+Ger   4/50 | melhor  33045.5 média  13736.2 | entregas 33.5 cobertura 86.8% energia 9367 transporte 25.6s | esp 2 (limiar 0.1127) | rede 1 nós ocultos, 166/172 conexões ativas | 462s
+Ger   5/50 | melhor  35301.9 média  14079.3 | entregas 35.2 cobertura 84.6% energia 9336 transporte 19.5s | esp 6 (limiar 0.1025) | rede 0 nós ocultos, 151/168 conexões ativas | 582s
+Ger   6/50 | melhor  35509.6 média  17736.1 | entregas 35.5 cobertura 88.8% energia 7885 transporte 24.3s | esp 6 (limiar 0.1639) | rede 1 nós ocultos, 163/172 conexões ativas | 699s
+Ger   7/50 | melhor  35509.6 média  21209.2 | entregas 35.5 cobertura 88.8% energia 7885 transporte 24.3s | esp 6 (limiar 0.2623) | rede 1 nós ocultos, 163/172 conexões ativas | 815s
+Ger   8/50 | melhor  36392.8 média  24933.8 | entregas 36.0 cobertura 84.6% energia 5749 transporte 17.6s | esp 6 (limiar 0.4196) | rede 1 nós ocultos, 158/172 conexões ativas | 928s
+Ger   9/50 | melhor  36395.0 média  24476.6 | entregas 36.0 cobertura 85.4% energia 6325 transporte 15.7s | esp 6 (limiar 0.6714) | rede 1 nós ocultos, 155/172 conexões ativas | 1038s
+Ger  10/50 | melhor  36454.9 média  25718.5 | entregas 36.0 cobertura 95.2% energia 5579 transporte 16.2s | esp 6 (limiar 1.0743) | rede 0 nós ocultos, 146/168 conexões ativas | 1142s
+Ger  11/50 | melhor  36454.9 média  26298.5 | entregas 36.0 cobertura 95.2% energia 5579 transporte 16.2s | esp 6 (limiar 1.7189) | rede 0 nós ocultos, 146/168 conexões ativas | 1250s
+Ger  12/50 | melhor  36454.9 média  25379.6 | entregas 36.0 cobertura 95.2% energia 5579 transporte 16.2s | esp 6 (limiar 2.7502) | rede 0 nós ocultos, 146/168 conexões ativas | 1359s
+Ger  13/50 | melhor  36454.9 média  26892.4 | entregas 36.0 cobertura 95.2% energia 5579 transporte 16.2s | esp 6 (limiar 4.4003) | rede 0 nós ocultos, 146/168 conexões ativas | 1468s
+Ger  14/50 | melhor  36454.9 média  26245.6 | entregas 36.0 cobertura 95.2% energia 5579 transporte 16.2s | esp 6 (limiar 7.0404) | rede 0 nós ocultos, 146/168 conexões ativas | 1578s
+Ger  15/50 | melhor  36454.9 média  27626.8 | entregas 36.0 cobertura 95.2% energia 5579 transporte 16.2s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 146/168 conexões ativas | 1686s
+Ger  16/50 | melhor  36476.7 média  26732.9 | entregas 36.0 cobertura 87.9% energia 4996 transporte 15.6s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 150/169 conexões ativas | 1796s
+Ger  17/50 | melhor  36476.7 média  28686.8 | entregas 36.0 cobertura 87.9% energia 4996 transporte 15.6s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 150/169 conexões ativas | 1904s
+Ger  18/50 | melhor  36493.8 média  28930.9 | entregas 36.0 cobertura 86.1% energia 4390 transporte 15.1s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 2009s
+Ger  19/50 | melhor  36493.8 média  29998.8 | entregas 36.0 cobertura 86.1% energia 4390 transporte 15.1s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 2119s
+Ger  20/50 | melhor  36493.8 média  29279.4 | entregas 36.0 cobertura 86.1% energia 4390 transporte 15.1s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 2226s
+Ger  21/50 | melhor  36493.8 média  29735.9 | entregas 36.0 cobertura 86.1% energia 4390 transporte 15.1s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 2332s
+Ger  22/50 | melhor  36493.8 média  28607.1 | entregas 36.0 cobertura 86.1% energia 4390 transporte 15.1s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 2441s
+Ger  23/50 | melhor  36493.8 média  30216.1 | entregas 36.0 cobertura 86.1% energia 4390 transporte 15.1s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 2547s
+Ger  24/50 | melhor  36495.1 média  30002.2 | entregas 36.0 cobertura 93.8% energia 4759 transporte 13.9s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 2651s
+Ger  25/50 | melhor  36496.9 média  31067.6 | entregas 36.0 cobertura 85.6% energia 4237 transporte 13.6s | esp 6 (limiar 10.0000) | rede 1 nós ocultos, 144/171 conexões ativas | 2749s
+Ger  26/50 | melhor  36500.5 média  28636.8 | entregas 36.0 cobertura 93.7% energia 4536 transporte 14.2s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 2850s
+Ger  27/50 | melhor  36500.5 média  30619.6 | entregas 36.0 cobertura 93.7% energia 4536 transporte 14.2s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 2957s
+Ger  28/50 | melhor  36500.5 média  30625.6 | entregas 36.0 cobertura 93.7% energia 4536 transporte 14.2s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3062s
+Ger  29/50 | melhor  36500.5 média  32395.6 | entregas 36.0 cobertura 93.7% energia 4536 transporte 14.2s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3162s
+Ger  30/50 | melhor  36513.4 média  33409.8 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3258s
+Ger  31/50 | melhor  36513.4 média  32312.5 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3358s
+Ger  32/50 | melhor  36513.4 média  31863.6 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3459s
+Ger  33/50 | melhor  36513.4 média  29990.2 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3568s
+Ger  34/50 | melhor  36513.4 média  30584.2 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3669s
+Ger  35/50 | melhor  36513.4 média  30598.1 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3771s
+Ger  36/50 | melhor  36513.4 média  33593.9 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3869s
+Ger  37/50 | melhor  36513.4 média  32917.6 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 3961s
+Ger  38/50 | melhor  36513.4 média  33707.2 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 4057s
+Ger  39/50 | melhor  36513.4 média  33375.4 | entregas 36.0 cobertura 92.3% energia 4224 transporte 13.5s | esp 6 (limiar 10.0000) | rede 0 nós ocultos, 148/169 conexões ativas | 4148s
+Ger  40/50 | melhor  36521.7 média  33922.3 | entregas 36.0 cobertura 93.8% energia 4271 transporte 10.3s | esp 6 (limiar 10.0000) | rede 3 nós ocultos, 151/175 conexões ativas | 4236s
+Ger  41/50 | melhor  36521.7 média  31865.7 | entregas 36.0 cobertura 93.8% energia 4271 transporte 10.3s | esp 6 (limiar 10.0000) | rede 3 nós ocultos, 151/175 conexões ativas | 4334s
+Ger  42/50 | melhor  36521.7 média  31428.2 | entregas 36.0 cobertura 93.8% energia 4271 transporte 10.3s | esp 5 (limiar 10.0000) | rede 3 nós ocultos, 151/175 conexões ativas | 4435s
+Ger  43/50 | melhor  36525.2 média  33945.9 | entregas 36.0 cobertura 94.8% energia 4191 transporte 10.1s | esp 5 (limiar 10.0000) | rede 3 nós ocultos, 150/175 conexões ativas | 4528s
+Ger  44/50 | melhor  36532.9 média  34543.5 | entregas 36.0 cobertura 96.4% energia 3812 transporte 11.6s | esp 5 (limiar 10.0000) | rede 0 nós ocultos, 141/169 conexões ativas | 4620s
+Ger  45/50 | melhor  36532.9 média  32649.5 | entregas 36.0 cobertura 96.4% energia 3812 transporte 11.6s | esp 5 (limiar 10.0000) | rede 0 nós ocultos, 141/169 conexões ativas | 4713s
+Ger  46/50 | melhor  36532.9 média  33880.6 | entregas 36.0 cobertura 96.4% energia 3812 transporte 11.6s | esp 5 (limiar 10.0000) | rede 0 nós ocultos, 141/169 conexões ativas | 4804s
+Ger  47/50 | melhor  36532.9 média  33853.8 | entregas 36.0 cobertura 96.4% energia 3812 transporte 11.6s | esp 5 (limiar 10.0000) | rede 0 nós ocultos, 141/169 conexões ativas | 4898s
+Ger  48/50 | melhor  36532.9 média  32446.8 | entregas 36.0 cobertura 96.4% energia 3812 transporte 11.6s | esp 5 (limiar 10.0000) | rede 0 nós ocultos, 141/169 conexões ativas | 4997s
+Ger  49/50 | melhor  36532.9 média  34457.7 | entregas 36.0 cobertura 96.4% energia 3812 transporte 11.6s | esp 5 (limiar 10.0000) | rede 0 nós ocultos, 141/169 conexões ativas | 5086s
+Ger  50/50 | melhor  36532.9 média  33875.2 | entregas 36.0 cobertura 96.4% energia 3812 transporte 11.6s | esp 5 (limiar 10.0000) | rede 0 nós ocultos, 141/169 conexões ativas | 5178s
+Melhor genoma guardado em /Users/diogoalves/Downloads/CIN-Grupo6 sequencial/projeto/experiencias/noite/melhor_genoma_neat_manual.pkl
+Avalia em sementes nunca usadas com --redes neat --ajudas com e --pasta-modelos apontado para /Users/diogoalves/Downloads/CIN-Grupo6 sequencial/projeto/experiencias/noite

@@ -7,16 +7,17 @@ from simulacao.configuracao import (RAIO_AGENTE, RAIO_RECURSO, RAIO_NINHO,
     POSICAO_NINHO, VELOCIDADE_MAXIMA, VELOCIDADE_ROTACAO, LARGURA, ALTURA,
     DEPOSITO_CASA, DEPOSITO_COMIDA, CUSTO_ENERGIA_DISTANCIA,
     PENALIZACAO_VELOCIDADE, CUSTO_ENERGIA_TEMPO, JANELA_MEMORIA)
-from simulacao.controladores import ControladorAleatorio, ControladorEnxame, ControladorNeuronal
+from simulacao.controladores import ControladorAleatorio, ControladorEnxame, ControladorNeuronal, MODOS_NEURONAIS
 from simulacao.sensores import observar
 
 class Agente:
     def __init__(self, numero, modo='Aleatório', rede=None):
+        self.perturbador = None
         self.numero = numero
         self.posicao = POSICAO_NINHO + pygame.Vector2(random.uniform(-12, 12), random.uniform(-12, 12))
         self.orientacao = random.uniform(-math.pi, math.pi)
         self.velocidade = random.uniform(65., VELOCIDADE_MAXIMA)
-        self.controlador = (ControladorAleatorio() if modo == 'Aleatório' else ControladorNeuronal(rede) if modo == 'Neuroevolução' else ControladorEnxame(modo))
+        self.controlador = (ControladorAleatorio() if modo == 'Aleatório' else ControladorNeuronal(rede) if modo in MODOS_NEURONAIS else ControladorEnxame(modo))
         self.modo = modo
         self.papel = 'EXPLORADOR'
         self.tempo_sem_recursos = 0.0
@@ -41,7 +42,7 @@ class Agente:
         self._em_contacto = False
         self.tempos_entrega = []   # instantes (s de simulação) de cada entrega
         self.relogio = 0.0
-        # A saída neuronal 0 mantém a velocidade do controlador Combinado.
+        # A saída neuronal 0 mantém a velocidade do controlador RW + Feromonas.
         self.comando_velocidade = 0.0
         self.velocidade_atual = self.velocidade
         # Histórico de deslocamentos do PRÓPRIO agente (sem mapa global).
@@ -62,6 +63,8 @@ class Agente:
     def atualizar(self, delta_tempo, recursos, obstaculos, feromonas):
         self.observacao = observar(self, recursos, obstaculos,
                                   feromonas if self.modo != 'Aleatório' else None)
+        if self.perturbador is not None:
+            self.observacao = self.perturbador.aplicar(self.observacao)
         obs = self.observacao
         if self.modo != 'Aleatório' and not self.transporta_recurso:
             if obs.recursos or obs.feromona_comida > .12:
@@ -72,8 +75,10 @@ class Agente:
                 self.tempo_sem_recursos += delta_tempo
                 if self.tempo_sem_recursos > 8:
                     self.papel = 'EXPLORADOR'
-        if self.modo in ('Combinado', 'Neuroevolução'):
-            self.tempo_fuga = max(0.0, self.tempo_fuga - delta_tempo)
+        if self.modo == 'RW + Feromonas' or self.modo in MODOS_NEURONAIS:
+            # Ablação: mantém diagnóstico de bloqueios, mas nunca ativa fuga.
+            self.tempo_fuga = 0.0
+            self.direcao_fuga = pygame.Vector2()
             self.tempo_verificacao += delta_tempo
             if self.tempo_verificacao >= 3.0:
                 progresso = self.posicao.distance_to(self.posicao_referencia)
@@ -83,11 +88,6 @@ class Agente:
                 if progresso < 38 or em_ciclo:
                     self.tempo_bloqueado += self.tempo_verificacao
                     self.bloqueios += 1
-                if (progresso < 38 or em_ciclo) and self.tempo_fuga <= 0:
-                    # Fuga local de uma órbita/engarrafamento, sem teletransporte.
-                    angulo = self.orientacao + random.choice((-1, 1)) * random.uniform(.9, 2.2)
-                    self.direcao_fuga = pygame.Vector2(math.cos(angulo), math.sin(angulo))
-                    self.tempo_fuga = random.uniform(1.4, 2.6)
                 self.posicao_referencia = self.posicao.copy()
                 self.tempo_verificacao = 0.0
         orientacao_anterior = self.orientacao
@@ -174,8 +174,8 @@ class Agente:
             self.tempo_desde_ninho = 0.0
             self.papel = 'EXPLORADOR'
         if self.modo != 'Aleatório' and self.tempo_deposito >= .15:
-            if self.transporta_recurso and self.tempo_fuga <= 0:
-                # Não reforçar trilhos enquanto tenta escapar a um ciclo.
+            if self.transporta_recurso:
+                # Sem modo de fuga: a carga deposita comida em todos os intervalos previstos.
                 quantidade = DEPOSITO_COMIDA * max(.18, 1 - self.tempo_desde_recurso / 8)
                 feromonas.depositar('comida', self.posicao, quantidade)
             elif self.papel == 'EXPLORADOR' and self.pode_depositar_casa:

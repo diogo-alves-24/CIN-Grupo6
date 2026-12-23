@@ -1,31 +1,64 @@
 import math
 import random
-from simulacao.rede_neuronal import RedeNeuronal
+from simulacao.rede_neuronal import criar_rede, tipo_genoma
+from simulacao.variantes import ajuda_genoma
 import pygame
 from simulacao.configuracao import (NUM_AGENTES, NUM_RECURSOS, POSICAO_NINHO,
     RAIO_NINHO, LARGURA, ALTURA, TAMANHO_REGIAO_COBERTURA)
 from simulacao.agente import Agente, Obstaculo, Recurso
 from simulacao.feromonas import GrelhaFeromonas
-from simulacao.controladores import MODOS
+from simulacao.controladores import MODOS, MODOS_NEURONAIS, REDE_POR_MODO, AJUDA_POR_MODO
+from simulacao.experiencias import criar_obstaculos_teste, PerturbadorSensores, PERFIS_OBSTACULOS
 
 CENARIOS = ('proximo', 'agrupado', 'disperso', 'distante')
 
 
 class Simulacao:
-    def __init__(self, modo='Aleatório', semente=42, genoma=None, cenario='agrupado'):
+    def __init__(self, modo='Aleatório', semente=42, genoma=None, cenario='agrupado',
+                 num_agentes=NUM_AGENTES, perfil_obstaculos='original', ruido=0.0, falha=0.0):
+        if modo == 'Combinado':  # compatibilidade com scripts anteriores
+            modo = 'RW + Feromonas'
         if modo not in MODOS: raise ValueError('Modo desconhecido')
         if cenario not in (*CENARIOS, 'variado'):
             raise ValueError(f'Cenário desconhecido: {cenario}')
         self.cenario = CENARIOS[int(semente) % len(CENARIOS)] if cenario == 'variado' else cenario
+        if not isinstance(num_agentes, int) or num_agentes < 1:
+            raise ValueError('O número de agentes tem de ser inteiro e positivo.')
+        if perfil_obstaculos not in PERFIS_OBSTACULOS:
+            raise ValueError('Perfil de obstáculos desconhecido.')
+        PerturbadorSensores(semente, 0, ruido, falha)  # valida os intervalos
+        self.semente = int(semente)
+        self.perfil_obstaculos = perfil_obstaculos
+        self.ruido, self.falha = float(ruido), float(falha)
         random.seed(semente)
         self.modo = modo
         self.genoma = genoma
-        if modo == 'Neuroevolução' and genoma is None:
+        if modo in MODOS_NEURONAIS and genoma is None:
             raise ValueError('É necessário carregar um genoma treinado.')
-        rede = RedeNeuronal(genoma) if modo == 'Neuroevolução' else None
+        if modo in MODOS_NEURONAIS and tipo_genoma(genoma) != REDE_POR_MODO[modo]:
+            raise ValueError('O genoma não corresponde ao modo neuronal escolhido.')
+        if modo in MODOS_NEURONAIS and ajuda_genoma(genoma) != AJUDA_POR_MODO[modo]:
+            raise ValueError('O modelo não foi treinado com a variante de ajuda selecionada.')
+        rede = criar_rede(genoma) if modo in MODOS_NEURONAIS else None
+
+        def rede_do_agente():
+            # Parâmetros podem ser partilhados; memória recorrente nunca.
+            # A criação/reinicialização de Simulacao começa com estados a zero.
+            return rede.nova_instancia() if rede is not None else None
         self.obstaculos = self._criar_obstaculos()
-        self.agentes = [Agente(i, modo, rede) for i in range(NUM_AGENTES)]
+        # Reproduz a sequência histórica de 18 agentes para criar o mapa.
+        # O mapa não pode depender do N avaliado. Com N=18 mantém a versão anterior.
+        referencia = [Agente(i, modo, rede_do_agente()) for i in range(18)]
+        estado_mapa = random.getstate()
+        self.agentes = referencia[:num_agentes]
+        self.agentes.extend(Agente(i, modo, rede_do_agente()) for i in range(18, num_agentes))
+        random.setstate(estado_mapa)
         self.recursos = self._criar_recursos()
+        self.obstaculos = criar_obstaculos_teste(self.obstaculos, self.recursos,
+                                               perfil_obstaculos, self.semente)
+        if ruido or falha:
+            for agente in self.agentes:
+                agente.perturbador = PerturbadorSensores(self.semente, agente.numero, ruido, falha)
         # Cobertura é métrica GLOBAL do avaliador. Nunca é dada às redes.
         self.regioes_visitadas = set()
         self.colunas_regioes = math.ceil(LARGURA / TAMANHO_REGIAO_COBERTURA)

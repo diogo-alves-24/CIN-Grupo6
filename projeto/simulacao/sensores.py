@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from math import sqrt, hypot, cos, sin
 import pygame
 from simulacao.configuracao import (ALCANCE_SENSORES, POSICAO_NINHO,
-                                    RAIO_NINHO, MAX_FEROMONA)
+                                    RAIO_NINHO, MAX_FEROMONA, LARGURA, ALTURA)
 
 
 @dataclass
@@ -58,6 +58,18 @@ def observar(agente, recursos, obstaculos, feromonas=None):
                 k = 1.0 / (d * max(6, distancia_casca + 8))
                 ox += dx * k
                 oy += dy * k
+    # Paredes como superfícies locais: mesma escala de repulsão dos círculos.
+    # As coordenadas servem apenas ao sensor do simulador; a rede recebe o
+    # vetor relativo e a distância, nunca as dimensões/posição global.
+    paredes = ((ax, 1.0, 0.0), (LARGURA - ax, -1.0, 0.0),
+               (ay, 0.0, 1.0), (ALTURA - ay, 0.0, -1.0))
+    for distancia, nx, ny in paredes:
+        if distancia < ALCANCE_SENSORES:
+            distancia = max(0.0, distancia)
+            obs.distancia_obstaculo = min(obs.distancia_obstaculo, distancia)
+            peso = 1.0 / max(6.0, distancia + 8.0)
+            ox += nx * peso
+            oy += ny * peso
     obs.direcao_obstaculo = pygame.Vector2(ox, oy)
 
     dnx = POSICAO_NINHO.x - ax

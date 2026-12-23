@@ -54,11 +54,13 @@ def desenhar(ecra, sim, fonte, fonte_pequena):
         f'Tempo: {sim.tempo_decorrido:6.1f}s  Agentes: {len(sim.agentes)}  Exploradores: {m["exploradores"]}  Recolhedores: {m["recolhedores"]}',
         f'Entregues: {m["entregues"]}  Transportados: {m["transportados"]}  Disponíveis: {m["disponiveis"]}',
         f'Energia acumulada (unid. simuladas): {m["energia"]:.0f}',
-        'P: velocidade  R: reiniciar  C: cenário  M: menu  H: painel',
+        f'Mapa: {sim.perfil_obstaculos} | semente {sim.semente} | ruído {sim.ruido:.0%} | falhas {sim.falha:.0%}',
+        'C: cenário  O: obstáculos  N: semente  A: agentes  B: sensores (reiniciam)',
+        'P: velocidade  R: repetir  M: menu  H: painel',
         'ESPAÇO: pausa  S: sensores  F: rastos  T: tipo de rasto  ESC: sair',
     ]
     if sim.mostrar_painel:
-        painel = pygame.Surface((1045, 169), pygame.SRCALPHA)
+        painel = pygame.Surface((1076, 219), pygame.SRCALPHA)
         painel.fill((7, 12, 20, 224))
         ecra.blit(painel, (12, 12))
         for i, linha in enumerate(linhas):
@@ -66,7 +68,7 @@ def desenhar(ecra, sim, fonte, fonte_pequena):
             ecra.blit(img, (26, 20 + i * 25))
     if sim.em_pausa:
         pausa = fonte.render('PAUSA', True, (255,196,90))
-        ecra.blit(pausa, pausa.get_rect(center=(LARGURA//2,195)))
+        ecra.blit(pausa, pausa.get_rect(center=(LARGURA//2,250)))
 
 
 def desenhar_resultado(ecra, simulacao):

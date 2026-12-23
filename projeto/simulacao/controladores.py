@@ -4,7 +4,18 @@ import random
 import pygame
 from simulacao.configuracao import ALCANCE_SENSORES
 
-MODOS = ('Aleatório', 'Combinado', 'Neuroevolução')
+MODOS_POR_REDE = {'neat': 'Neuroevolução', 'mlp': 'MLP', 'neat_recorrente': 'NEAT Recorrente'}
+MODO_POR_VARIANTE = {(tipo, ajuda): nome + (' sem ajuda' if ajuda == 'sem' else '')
+                     for ajuda in ('com', 'sem') for tipo, nome in MODOS_POR_REDE.items()}
+VARIANTE_POR_MODO = {modo: variante for variante, modo in MODO_POR_VARIANTE.items()}
+REDE_POR_MODO = {modo: variante[0] for modo, variante in VARIANTE_POR_MODO.items()}
+AJUDA_POR_MODO = {modo: variante[1] for modo, variante in VARIANTE_POR_MODO.items()}
+MODOS_NEURONAIS = tuple(VARIANTE_POR_MODO)
+# As cinco teclas anteriores conservam a ordem; 6, 7 e 8 são as novas variantes.
+MODOS = ('Aleatório', 'RW + Feromonas', *MODOS_NEURONAIS)
+NOMES_MODOS = ('RANDOM WALK', 'RW + FEROMONAS',
+               'NEAT | COM AJUDA', 'MLP | COM AJUDA', 'RECORRENTE | COM AJUDA',
+               'NEAT | SEM AJUDA', 'MLP | SEM AJUDA', 'RECORRENTE | SEM AJUDA')
 
 def normalizar(vetor):
     return vetor.normalize() if vetor.length_squared() > 0.00001 else pygame.Vector2()
@@ -31,12 +42,6 @@ class ControladorEnxame:
         obs = observacao
         base = self.aleatorio.direcao(delta_tempo, obs, agente)
 
-        # Escapar de ciclos: um pequeno período de procura de outra trajetória.
-        if agente.tempo_fuga > 0:
-            vetor = agente.direcao_fuga * 4.0 + base * 0.6
-            vetor += normalizar(obs.direcao_obstaculo) * (5.5 if obs.distancia_obstaculo < 45 else 0)
-            return normalizar(vetor) if vetor.length_squared() > 0.001 else base
-
         if agente.transporta_recurso:
             # Regresso por feromonas locais, sem posição global nem odometria.
             regresso = obs.direcao_ninho if obs.ninho_visivel else obs.direcao_casa
@@ -57,18 +62,19 @@ class ControladorEnxame:
 
 
 class ControladorNeuronal:
-    """Controlador híbrido com rede NEAT (6 saídas: procura e regresso).
+    """Controlador híbrido comum a NEAT feedforward, recorrente e MLP (6 saídas: procura e regresso).
 
     Entradas e correções de direção no referencial do próprio agente.
-    O genoma neutro (todos zeros) reproduz o Combinado, incluindo a velocidade.
-    A rede recebe sempre os mesmos sinais locais; as saídas 0-2 comandam a
-    procura e as 3-5 o regresso (ver rede_neuronal.py).
+    O genoma neutro (todos zeros) reproduz o RW + Feromonas, incluindo a velocidade.
+    São construídos os mesmos sinais locais; o executor neuronal mascara os
+    seis descritores temporais na variante sem ajuda. As saídas 0-2 comandam
+    a procura e as 3-5 o regresso (ver rede_neuronal.py).
     """
     GANHO = 1.5
 
     def __init__(self, rede):
         self.rede = rede
-        self.base = ControladorEnxame('Combinado')
+        self.base = ControladorEnxame('RW + Feromonas')
 
     def direcao(self, delta_tempo, observacao, agente):
         o = observacao
@@ -82,16 +88,17 @@ class ControladorNeuronal:
             return v.x * fx + v.y * fy, -v.x * fy + v.y * fx
 
         ninho = o.direcao_ninho if o.ninho_visivel else pygame.Vector2()
+        # Mantém 28 entradas: slots 13, 14 e 18 (base 1) de fuga ficam a zero.
         dados = []
         for v in (referencia, o.direcao_casa, o.direcao_comida, o.direcao_recurso,
                   afastamento, ninho,
-                  agente.direcao_fuga if agente.tempo_fuga > 0 else pygame.Vector2()):
+                  pygame.Vector2()):
             dados.extend(ego(v))
         dados.extend((
             float(agente.transporta_recurso),
             min(1.0, o.feromona_casa / 8.0),
             min(1.0, o.feromona_comida / 8.0),
-            min(1.0, agente.tempo_fuga / 3.0),
+            0.0,  # entrada de tempo de fuga desativada nesta ablação
             agente.progresso_local,
             min(1.0, agente.tempo_sem_recursos / 12.0),
             min(1.0, o.distancia_obstaculo / ALCANCE_SENSORES),
@@ -106,15 +113,15 @@ class ControladorNeuronal:
         ))
         saida = self.rede.prever(dados, agente.transporta_recurso)
         # Saída 2 em [-1, 1]: comando contínuo de velocidade. Zero mantém
-        # a velocidade do Combinado; não se ultrapassa VELOCIDADE_MAXIMA.
+        # a velocidade do RW + Feromonas; não se ultrapassa VELOCIDADE_MAXIMA.
         agente.comando_velocidade = float(saida[2])
         ajuste = lateral * float(saida[0]) + frente * float(saida[1])
         forca = ajuste.length()
-        if forca < 1e-9:           # genoma neutro: comportamento idêntico ao Combinado
+        if forca < 1e-9:           # genoma neutro: comportamento idêntico ao RW + Feromonas
             return referencia
         vetor = referencia + ajuste * self.GANHO
         # Reflexo de segurança local, proporcional ao desvio introduzido pela rede
-        # (não altera o Combinado quando a rede não corrige nada).
+        # (não altera o RW + Feromonas quando a rede não corrige nada).
         if o.distancia_obstaculo < 28:
             vetor += afastamento * 3.5 * min(1.0, forca)
         return normalizar(vetor) if vetor.length_squared() > 0.0001 else referencia

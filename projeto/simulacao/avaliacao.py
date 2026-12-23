@@ -3,7 +3,7 @@
 Entradas/decisões da MLP continuam estritamente LOCAIS. Só o avaliador pode
 medir cobertura global do mapa e energia total do enxame.
 
-Os termos secundários estão em [0, 1] e os pesos absolutos somam 855.
+Os termos secundários estão em [0, 1] e os pesos absolutos somam 955.
 Por isso, uma entrega extra (+1000) vale sempre mais do que quaisquer ganhos
 nos critérios secundários. Os pesos e escalas são propostas experimentais,
 não parâmetros otimizados cientificamente.
@@ -16,9 +16,13 @@ from simulacao.configuracao import (VELOCIDADE_MAXIMA, CUSTO_ENERGIA_DISTANCIA,
                                     PENALIZACAO_VELOCIDADE, CUSTO_ENERGIA_TEMPO,
                                     POSICAO_NINHO)
 from simulacao.mundo import Simulacao
+from simulacao.controladores import MODOS_NEURONAIS
 
 PESO_ENTREGA = 1000.0
+VERSAO_AVALIACAO = 'paredes_transporte_sem_fuga_v1'
+
 PESO_RAPIDEZ = 350.0
+PESO_TRANSPORTE = 100.0  # duração recolha -> entrega, só cargas entregues
 PESO_CONCLUSAO = 150.0  # bónus pelo tempo até à última entrega
 PESO_PROGRESSO_REGRESSO = 35.0  # progresso FINAL, não acumulado (evita loops)
 PESO_COBERTURA = 80.0
@@ -38,7 +42,7 @@ def limitar01(valor):
 
 def calcular_aptidao(tempos_entrega, duracao, energia, colisoes, colisoes_borda,
                      tempo_bloqueado, cobertura, num_agentes, num_recursos,
-                     progresso_regresso=0.0):
+                     progresso_regresso=0.0, tempos_transporte=None):
     """Devolve (fitness, métricas normalizadas); não consulta dados globais da MLP.
 
     Escalas constantes para um mesmo cenário e duração, sem normalização por
@@ -52,6 +56,16 @@ def calcular_aptidao(tempos_entrega, duracao, energia, colisoes, colisoes_borda,
     entregues = len(tempos_entrega)
     rapidez = limitar01(sum(max(0.0, 1.0 - t / duracao)
                             for t in tempos_entrega) / num_recursos)
+    # O denominador é o total de recursos, não o nº de entregas. Assim,
+    # entregar mais uma carga nunca reduz este bónus. Cargas em curso não
+    # ganham recompensa por acabarem de ser recolhidas perto do limite.
+    transportes = [] if tempos_transporte is None else list(tempos_transporte)
+    if tempos_transporte is not None and len(transportes) != entregues:
+        raise ValueError('É necessário um tempo de transporte por entrega.')
+    if any(not math.isfinite(t) or t < 0 for t in transportes):
+        raise ValueError('Os tempos de transporte têm de ser finitos e não negativos.')
+    rapidez_transporte = limitar01(sum(max(0.0, 1.0 - t / duracao)
+                                       for t in transportes) / num_recursos)
     cobertura = limitar01(cobertura)
     # Só conta se TODAS as entregas foram efetuadas, nunca numa simulação incompleta.
     conclusao = limitar01(1.0 - max(tempos_entrega) / duracao) if entregues == num_recursos else 0.0
@@ -72,6 +86,7 @@ def calcular_aptidao(tempos_entrega, duracao, energia, colisoes, colisoes_borda,
     pontuacao = (
         PESO_ENTREGA * entregues
         + PESO_RAPIDEZ * rapidez
+        + PESO_TRANSPORTE * rapidez_transporte
         + PESO_CONCLUSAO * conclusao
         + PESO_PROGRESSO_REGRESSO * progresso_regresso
         + PESO_COBERTURA * cobertura
@@ -81,6 +96,7 @@ def calcular_aptidao(tempos_entrega, duracao, energia, colisoes, colisoes_borda,
     )
     componentes = {
         'rapidez': rapidez,
+        'rapidez_transporte': rapidez_transporte,
         'conclusao_rapida': conclusao,
         'progresso_regresso': progresso_regresso,
         'cobertura': cobertura,
@@ -91,13 +107,15 @@ def calcular_aptidao(tempos_entrega, duracao, energia, colisoes, colisoes_borda,
     return float(pontuacao), componentes
 
 
-def simular(modo, semente, duracao, passo=0.05, genoma=None, cenario='variado'):
+def simular(modo, semente, duracao, passo=0.05, genoma=None, cenario='variado',
+            num_agentes=18, perfil_obstaculos='original', ruido=0.0, falha=0.0):
     """Executa uma avaliação sem janela, devolvendo métricas físicas e fitness."""
     if duracao <= 0 or passo <= 0:
         raise ValueError('Duração e passo têm de ser positivos.')
     sim = Simulacao(modo, semente=int(semente),
-                    genoma=genoma if modo == 'Neuroevolução' else None,
-                    cenario=cenario)
+                    genoma=genoma if modo in MODOS_NEURONAIS else None,
+                    cenario=cenario, num_agentes=num_agentes,
+                    perfil_obstaculos=perfil_obstaculos, ruido=ruido, falha=falha)
     while sim.tempo_decorrido < duracao - 1e-9 and not sim.terminada:
         sim.atualizar(min(passo, duracao - sim.tempo_decorrido))
 
@@ -109,7 +127,8 @@ def simular(modo, semente, duracao, passo=0.05, genoma=None, cenario='variado'):
     bordas = sum(agente.colisoes_borda for agente in sim.agentes)
     bloqueios = sum(agente.bloqueios for agente in sim.agentes)
     tempo_bloqueado = sum(agente.tempo_bloqueado for agente in sim.agentes)
-    transportes = [t for agente in sim.agentes for t in agente.tempos_transporte]
+    transportes_entregues = [t for agente in sim.agentes for t in agente.tempos_transporte]
+    transportes = list(transportes_entregues)
     transportes += [agente.relogio - agente.instante_recolha
                    for agente in sim.agentes if agente.transporta_recurso]
     metade = math.ceil(n / 2)
@@ -127,14 +146,16 @@ def simular(modo, semente, duracao, passo=0.05, genoma=None, cenario='variado'):
     pontuacao, componentes = calcular_aptidao(
         tempos, duracao, energia, colisoes, bordas, tempo_bloqueado,
         sim.cobertura, len(sim.agentes), n,
-        progresso_regresso=progresso_carga
+        progresso_regresso=progresso_carga, tempos_transporte=transportes_entregues
     )
     return dict(
         fitness=pontuacao,
+        tempo_simulado=float(sim.tempo_decorrido),
         entregues=float(entregues),
         t50=float(t50),
         t100=float(t100),
         t_transp=float(np.mean(transportes)) if transportes else 0.0,
+        t_transp_entregues=float(np.mean(transportes_entregues)) if transportes_entregues else 0.0,
         bordas=float(bordas),
         energia=float(energia),
         colisoes=float(colisoes),

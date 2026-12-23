@@ -1,125 +1,265 @@
-# Forrageamento Espacial — Neuroevolução NEAT (sem Boids)
+# Forrageamento: redes com e sem ajuda temporal
 
-Simulador de formigas em **Python + Pygame + NumPy**. Mantém três modos:
+Esta versão inclui seis controladores neuronais: NEAT feedforward, NEAT recorrente
+e MLP, cada um com e sem os seis indicadores temporais calculados pelo código.
+Inclui também os controladores Random Walk e RW + Feromonas.
 
-- **Aleatório:** Random Walk, sem coordenação.
-- **Combinado:** procura e regresso com feromonas, sensores locais e fuga de ciclos. **Não usa Boids.** O nome é mantido para facilitar a comparação com as versões anteriores.
-- **Neuroevolução:** uma rede neuronal evoluída por **NEAT**, através da biblioteca [neat-python](https://neat-python.readthedocs.io/) (topologia e pesos), com 6 saídas — 3 para a procura e 3 para o regresso — que ajustam direção e velocidade do controlador Combinado. Substitui as duas MLP fixas 28–10–3 da versão anterior.
+**Não foram executados testes, treinos ou simulações para preparar esta entrega.**
+O ZIP foi criado a partir da versão atual em Downloads, preservando os modelos
+NEAT já treinados, os históricos, os resultados e os documentos recebidos.
+Ainda não existem modelos treinados sem ajuda. Os resultados antigos não são
+resultados das novas variantes.
 
-## Instalação
+## Instalar
+
+Dentro da pasta `projeto`, com Python 3.10 ou superior:
 
 ```bash
 python -m pip install -r requirements.txt
-python main.py
 ```
 
-Modo Neuroevolução só aparece operacional depois de executar `python treinar.py` nesta versão. Os genomas das versões anteriores (MLP) são **incompatíveis** com o formato NEAT e são recusados com mensagem clara.
+O motor NEAT e os executores são próprios; não precisam de neat-python.
 
-**Controlos:** `1/2/3` selecionam o modo; `P` velocidade (1x, 2x, 4x, 8x), `T` tipo de feromona, `F` visibilidade das feromonas, `S` sensores, `H` painel, `Espaço` pausa, `R` reinicia, `C` alterna cenário e reinicia, `M` menu, `ESC` sai.
+## Treinar todas as redes durante a noite
 
-## Neuroevolução com NEAT (neat-python)
-
-A evolução é feita pela biblioteca **neat-python** (≥ 2.0). Configuração em `neat_config.ini`; ligação ao projeto em `simulacao/evolucao.py` e `simulacao/rede_neuronal.py`.
-
-| Componente | Decisão |
-| --- | --- |
-| Genoma | 28 entradas locais (chaves -1..-28), 6 saídas `tanh` (chaves 0..5): 0–2 na procura, 3–5 no regresso; só redes *feedforward* |
-| Topologia inicial | `full_direct`: entradas ligadas às saídas, pesos e viéses ≈ N(0, 0,05). O indivíduo 0 é o **genoma neutro** (tudo a zero = Combinado) |
-| Mutação | pesos/viéses (taxa 0,15; σ 0,10), adicionar conexão (0,15), adicionar nó (0,05), ativar/desativar (0,01) |
-| Seleção | especiação da neat-python, elitismo de 1 por espécie, sobrevivência 30 %, estagnação de 15 gerações (protege 2 espécies) |
-| Limiar de compatibilidade | adaptado por geração (`AjusteLimiar`) para manter ~5 espécies, porque a distância da neat-python é normalizada pelo tamanho do genoma |
-| Rede em simulação | o genoma é convertido numa rede NumPy equivalente (a `FeedForwardNetwork` da biblioteca é Python puro e seria o gargalo). A equivalência é testada em `testar_neat.py` |
-
-Mantêm-se: fitness multiobjetivo, avaliação robusta (80 % média + 20 % pior quartil) e avaliação dos genomas em paralelo.
-
-## Alterações da versão v8
-
-### 1. Boids retirados completamente
-
-Removidos os cálculos de **separação, alinhamento e coesão**, tanto do controlador Combinado como dos sensores e da entrada neuronal. A interação descentralizada assenta agora em **feromonas**. Continua a existir desvio local de obstáculos, que não é flocking/Boids.
-
-As entradas da rede continuam a ser 28 sinais locais: as posições usadas para sinais de Boids foram substituídas por **direção de fuga** e **contraste da feromona de comida entre esquerda e direita**. Os sinais de memória da trajetória são locais; não fornecem a posição global do ninho ou recursos. A visualização/avaliador conhecem o mapa, mas a rede não.
-
-### 2. Quatro cenários reproduzíveis
-
-| Cenário | Características |
-| --- | --- |
-| `proximo` | Comida relativamente próxima do ninho; sem obstáculos |
-| `agrupado` | Mapa original, com quatro aglomerados e cinco obstáculos |
-| `disperso` | Recursos espalhados pela arena; cinco obstáculos |
-| `distante` | Recursos próximos dos quatro cantos; seis obstáculos |
-
-`variado` escolhe o cenário por `semente % 4` na ordem `proximo`, `agrupado`, `disperso`, `distante`. Isto **não** é uma decisão de um agente: é preparação do cenário pelo avaliador, antes de cada simulação. Todos os candidatos são avaliados nas mesmas sementes e condições.
-
-Na interface o cenário inicial é `agrupado`. Usa `C` para alternar durante a demonstração. No treino e no benchmark, o padrão é `variado`.
-
-### 3. Fitness com tempo de conclusão, energia e progresso real
-
-Para cada cenário:
-
-```text
-fitness = 1000 * entregas
-        + 350 * rapidez_das_entregas
-        + 150 * conclusao_rapida
-        +  35 * progresso_regresso
-        +  80 * cobertura
-        - 120 * energia_normalizada
-        -  70 * colisoes_normalizadas
-        -  50 * tempo_bloqueado_normalizado
-```
-
-- **Entregas:** recursos efetivamente entregues (0–36).
-- **Rapidez:** soma normalizada de `(1 - instante_entrega/duracao)`. Recompensa entregas antecipadas, mesmo que faltem outras.
-- **Conclusão rápida:** só se foram entregues **todos** os recursos, recebe `(1 - t100/duracao)`. Diferencia explicitamente o tempo para terminar tudo.
-- **Progresso de regresso:** apenas para formigas que estão **a carregar comida no final**. Compara distância ao ninho no momento da recolha com a distância final, normalizada. Recompensa final, **não** incrementos positivos a cada passo, para não explorar ciclos de aproximação/afastamento. Esta distância global é calculada **só pelo avaliador**; a rede não a recebe.
-- **Cobertura:** fração de regiões diferentes visitadas pelo enxame; uma região conta apenas uma vez.
-- **Energia:** custo por distância percorrida e velocidade, mais custo basal por tempo.
-- **Colisões e bloqueios:** penalizam contacto com obstáculos/bordas e períodos de movimento improdutivo.
-
-Os termos auxiliares estão em `[0,1]` e os seus pesos absolutos somam **855**, menos de 1000. Assim uma entrega adicional domina qualquer combinação de diferenças nos termos auxiliares da mesma avaliação. Os pesos são experimentais, não garantias de maior desempenho.
-
-### 4. Deteção de ciclos
-
-Mantém a memória de 5 segundos de deslocamento/rotação, e deteta bloqueio por deslocamento líquido reduzido **ou** órbita recente persistente. Ativa fuga local durante um intervalo curto. Enquanto uma formiga com comida está em fuga, **não deposita feromona de comida**, para não reforçar um trilho circular. O sistema não usa teletransporte nem coordenação centralizada.
-
-### 5. Evolução (ver secção NEAT acima)
-
-- **Avaliação robusta:** 80% da fitness média + 20% da média do pior quartil das sementes (com 4 sementes, a pior).
-- Treino sem Pygame a desenhar e com vários processos (`--processos`).
-
-## Testes rápidos
+Um comando treina as seis combinações, em sequência, com os mesmos parâmetros
+comuns usados anteriormente:
 
 ```bash
-python testar_fitness.py
-python testar_projeto.py
-python testar_neat.py
+python treinar_todas.py --geracoes 30 --populacao 50 --duracao 200 --processos 4 --pasta-saida experiencias/noite
 ```
 
-Estes testes validam a execução e propriedades do código (por exemplo, que a rede NumPy coincide com a da neat-python), **não** demonstram melhoria face ao Combinado.
-
-## Treinar o modelo
+No macOS, para impedir a suspensão por inatividade enquanto o comando corre:
 
 ```bash
-python treinar.py --geracoes 40 --populacao 50 --duracao 180 --processos 4
+caffeinate -i python treinar_todas.py --geracoes 30 --populacao 50 --duracao 200 --processos 4 --pasta-saida experiencias/noite
 ```
 
-Opcionalmente podes escolher as sementes de treino (por omissão `101 102 103 104`, que dão um mapa de cada cenário, porque o cenário é `semente % 4`):
+Manter o computador ligado à corrente e a tampa aberta. `caffeinate` não é uma
+funcionalidade do projeto; é um comando do macOS. O treino continua a depender
+de o computador estar ligado e o processo a correr.
+
+Ordem predefinida:
+
+1. NEAT feedforward com ajuda.
+2. NEAT feedforward sem ajuda.
+3. NEAT recorrente com ajuda.
+4. NEAT recorrente sem ajuda.
+5. MLP com ajuda.
+6. MLP sem ajuda.
+
+Cada treino começa do zero. Usa as sementes de ambiente 101, 102, 103 e 104 e a
+semente evolutiva 2026. São 6 000 episódios por treino e 36 000 no lote completo.
+Os quatro processos pertencem ao treino corrente; não se lançam seis treinos
+em paralelo. A duração real depende da máquina e da evolução dos controladores.
+Não se executa o benchmark nem se abre a visualização no fim.
+
+Parâmetros comuns: gerações, população, duração de cada episódio, sementes de
+ambiente, semente evolutiva, passo de simulação, fitness e número de processos.
+As configurações estruturais continuam específicas de cada arquitetura: a MLP
+não sofre mutações de topologia; a recorrente permite ciclos. A mesma arquitetura
+usa a mesma configuração genética com e sem ajuda.
+
+A pasta pedida deve ser nova ou vazia. O programa recusa substituir resultados
+já existentes. Para uma segunda noite, escolher outra pasta ou omitir
+`--pasta-saida`: nesse caso é criada automaticamente uma pasta como
+`experiencias/treino_todas_DATA_HORA`.
+
+Cada variante produz modelo, histórico, configuração efetiva e um log. O ficheiro
+`manifesto_treino.json` guarda os parâmetros comuns, comandos, estados, horários,
+códigos de saída e nomes dos artefactos. As configurações de entrada são copiadas
+para `configuracoes_iniciais`. Se forem alteradas entre treinos durante o lote,
+o próximo treino que as utilize é recusado para não misturar parâmetros.
+
+Por omissão, um erro interrompe o lote e conserva o que já terminou. Para tentar
+as variantes seguintes mesmo quando uma falha, acrescentar `--continuar-em-erro`.
+O programa devolve um código de erro no final se alguma execução falhou. Ctrl+C
+interrompe o treino corrente e mantém os anteriores e os seus logs. Não existe
+retoma automática do lote nem checkpoint da população; o melhor genoma guardado
+não permite retomar a evolução no ponto exato onde foi interrompida.
+
+Também se pode selecionar um subconjunto:
 
 ```bash
-python treinar.py --geracoes 40 --populacao 50 --duracao 180 --processos 4 \
-  --sementes 101 102 103 104 105 106 107 108
+python treinar_todas.py --redes neat neat_recorrente --ajudas sem --pasta-saida experiencias/neat_sem_ajuda
 ```
 
-Todos os genomas são avaliados nas mesmas sementes em todas as gerações. Cada geração custa `população × nº de sementes` simulações. Não uses sementes que vais usar no benchmark (por omissão 7001–7020). As restantes escolhas estão fixas: os pesos da seleção nas constantes de `treinar.py` e os parâmetros evolutivos em `neat_config.ini`.
-
-São gerados `melhor_genoma.pkl` (melhor genoma de sempre, versão `neatpython_v1`) e `historico_treino.json`. Não há conjunto de validação: o genoma guardado pode estar sobreajustado às arenas das sementes de treino, por isso mede o ganho real com o benchmark.
-
-## Benchmark com sementes nunca usadas
+Para repetir com outra inicialização evolutiva, mantendo essa inicialização
+comum às variantes:
 
 ```bash
-python avaliar.py --duracao 180 --sementes 7001 7002 7003 7004 7005 7006 7007 7008 --processos 4
+python treinar_todas.py --semente-evolucao 2027 --pasta-saida experiencias/noite_2027
 ```
 
-O benchmark faz comparações emparelhadas entre Random Walk, Combinado e Neuroevolução, com **as mesmas sementes e cenários**, e produz diferenças e intervalos de confiança bootstrap. Também podes forçar `--cenario agrupado` para medir só o mapa original.
+## Avaliar as seis variantes após o treino
 
-**Importante:** compara sempre treino e benchmark com a mesma duração e os mesmos pesos de fitness. Genomas (`.npz` MLP ou NEAT próprio) e pontuações de versões anteriores devem ser tratados como experiências separadas. O facto de o código executar corretamente não demonstra que o modelo neuronal já supera o Combinado; são necessários resultados em sementes novas.
+Comparação nominal nas mesmas 20 sementes de avaliação para todos os modelos:
+
+```bash
+python avaliar.py --ajudas com sem --pasta-modelos experiencias/noite --testes desempenho --duracao 300 --processos 4 --saida resultados_ablacao_temporal
+```
+
+São oito controladores (seis redes e duas referências manuais), portanto 160
+simulações para o nominal. Para a bateria completa de dez condições, retirar
+`--testes desempenho`: serão 1 600 simulações.
+
+Para comparar apenas as duas arquiteturas NEAT com e sem ajuda:
+
+```bash
+python avaliar.py --redes neat neat_recorrente --ajudas com sem --pasta-modelos experiencias/noite --testes desempenho --saida resultados_neat_ajudas
+```
+
+O relatório HTML, JSON e CSV incluem:
+
+- Cada rede contra os controladores manuais.
+- Recorrente menos feedforward, separadamente com e sem ajuda.
+- NEAT e recorrente contra MLP, dentro da mesma variante de ajuda.
+- Sem ajuda menos com ajuda, para cada arquitetura (`tipo=ajuda_temporal` no CSV).
+- Cada condição ambiental contra a nominal, para cada controlador neuronal.
+
+Em `comparacoes.csv`, delta é sempre candidato menos referência. Para a ablação,
+um delta positivo no tempo/energia significa que retirar as entradas aumentou
+esses custos. Para entregas, um delta negativo significa que retirar as entradas
+reduziu as entregas. As comparações são emparelhadas pela semente ambiental.
+
+O avaliador usa apenas os modelos solicitados e assinala modelos em falta.
+Não substitui silenciosamente um modelo sem ajuda por um modelo com ajuda.
+As 20 sementes de avaliação continuam separadas das quatro de treino. Várias
+sementes de ambiente não substituem a repetição do treino com outras sementes
+evolutivas. O t100 inclui o limite nas execuções incompletas; ler com a conclusão.
+
+## Visualizar
+
+```bash
+python main.py --pasta-modelos experiencias/noite
+```
+
+O menu tem duas referências manuais e duas colunas neuronais (com/sem ajuda).
+As teclas 1–5 antigas mantêm-se; 6–8 selecionam as novas variantes:
+
+| Tecla | Controlador |
+|---|---|
+| 1 | Random Walk |
+| 2 | RW + Feromonas |
+| 3 | NEAT feedforward com ajuda |
+| 4 | MLP com ajuda |
+| 5 | NEAT recorrente com ajuda |
+| 6 | NEAT feedforward sem ajuda |
+| 7 | MLP sem ajuda |
+| 8 | NEAT recorrente sem ajuda |
+
+C/O/N/A/B mudam cenário, obstáculos, semente, agentes e perturbação sensorial.
+R repete, M regressa ao menu e P alterna a reprodução entre 1x/2x/4x/8x.
+Uma nova simulação reinicia toda a memória recorrente, sem mudar os pesos.
+Acelerar a reprodução mantém o passo físico de 0,05 s.
+
+## Treinar individualmente
+
+`--ajuda com` é o valor por omissão e mantém os comandos anteriores válidos.
+
+```bash
+python treinar.py --rede neat --ajuda com --geracoes 30 --populacao 50 --duracao 200 --processos 4
+python treinar.py --rede neat --ajuda sem --geracoes 30 --populacao 50 --duracao 200 --processos 4
+python treinar.py --rede neat_recorrente --ajuda com --geracoes 30 --populacao 50 --duracao 200 --processos 4
+python treinar.py --rede neat_recorrente --ajuda sem --geracoes 30 --populacao 50 --duracao 200 --processos 4
+python treinar.py --rede mlp --ajuda com --geracoes 30 --populacao 50 --duracao 200 --processos 4
+python treinar.py --rede mlp --ajuda sem --geracoes 30 --populacao 50 --duracao 200 --processos 4
+```
+
+No treino individual, a pasta de saída predefinida é `projeto`. Repetir a mesma
+variante nessa pasta substitui os seus ficheiros. Usar `--pasta-saida` para
+preservar cada execução; o comando em lote já protege a pasta de saída.
+
+## Nomes e carregamento dos modelos
+
+| Arquitetura | Com ajuda | Sem ajuda |
+|---|---|---|
+| NEAT | `melhor_genoma_neat_manual.pkl` | `melhor_genoma_neat_manual_sem_ajuda.pkl` |
+| NEAT recorrente | `melhor_genoma_neat_recorrente.pkl` | `melhor_genoma_neat_recorrente_sem_ajuda.pkl` |
+| MLP | `melhor_genoma_mlp_manual.pkl` | `melhor_genoma_mlp_manual_sem_ajuda.pkl` |
+
+Históricos e configurações usam os mesmos sufixos: por exemplo,
+`historico_treino_neat_manual_sem_ajuda.json` e
+`config_treino_neat_manual_sem_ajuda.ini`.
+
+O modelo guarda a arquitetura e o perfil de ajuda. O carregador verifica que
+coincidem com o modo solicitado. Modelos anteriores sem esse campo são tratados
+como **com ajuda**, pois foram treinados com os seis sinais.
+
+Os comandos `main.py` e `avaliar.py` aceitam `--pasta-modelos`, e caminhos
+individuais podem substituir os nomes dentro dessa pasta:
+
+| Variante | Opção de caminho |
+|---|---|
+| NEAT com ajuda | `--genoma` |
+| Recorrente com ajuda | `--genoma-recorrente` |
+| MLP com ajuda | `--genoma-mlp` |
+| NEAT sem ajuda | `--genoma-sem-ajuda` |
+| Recorrente sem ajuda | `--genoma-recorrente-sem-ajuda` |
+| MLP sem ajuda | `--genoma-mlp-sem-ajuda` |
+
+Por omissão, `avaliar.py` seleciona as três arquiteturas com ajuda. Para avaliar
+os dois modelos que já estavam treinados no projeto recebido:
+
+```bash
+python avaliar.py --redes neat neat_recorrente --testes desempenho
+```
+
+A saída predefinida passa a `resultados_avaliacao_ajudas`, para preservar o estudo
+anterior em `resultados_avaliacao_manual`.
+
+## O que significa "sem ajuda"
+
+As 28 posições de entrada são conservadas nas duas variantes. Nesta ablação,
+seis posições são colocadas a zero imediatamente antes da inferência:
+
+| Posição (a partir de 1) | Indicador ocultado |
+|---|---|
+| 19 | `progresso_local` |
+| 20 | `tempo_sem_recursos` |
+| 25 | `tempo_com_recurso` |
+| 26 | `indice_ciclo` |
+| 27 | `rotacao_recente` |
+| 28 | `progresso_recente` |
+
+A máscara é aplicada no executor neuronal e está ligada ao genoma. Atua no
+treino, no benchmark e na visualização, tanto na MLP como nos dois NEAT.
+Não se alteram os índices dos restantes sensores nem o número de genes de entrada.
+As três posições antigas de fuga (13, 14 e 18) continuam a zero em ambas as variantes.
+Assim, há 25 sinais potencialmente variáveis com ajuda e 19 sem ajuda.
+
+Mantêm-se os sensores instantâneos, o estado de carga e a direção de referência
+do controlador manual. A rede continua a produzir correções de direção e um
+comando de velocidade sobre o RW + Feromonas. O genoma neutro continua a produzir
+correções nulas nas duas variantes.
+
+Os indicadores continuam a ser calculados pelo simulador para as métricas e as
+regras que deles dependem. As regras de mudança de papel, os temporizadores de
+depósito, a cinemática, a fitness e as feromonas não foram alterados. Existe
+portanto memória no ambiente e no controlador base, e a direção de referência
+pode refletir esse estado. Esta experiência deve ser descrita como **ablação
+DOS INDICADORES TEMPORAIS EXPLÍCITOS nas entradas**, não como remoção de toda
+a memória do sistema ou como controlador neuronal puro.
+
+Na recorrente, o estado interno privado de cada agente continua ativo também
+na variante sem ajuda. Todas as ligações entre nós internos/saídas usam o estado
+do passo anterior; as ligações dos sensores usam a observação atual. Mantém-se
+uma atualização por passo, sem aprendizagem de pesos durante o episódio.
+
+## Código e documentação
+
+- `simulacao/variantes.py`: perfil de ajuda e os seis índices mascarados.
+- `simulacao/rede_neuronal.py`: aplicação da máscara, inferência e compatibilidade
+  dos modelos, incluindo os modelos antigos.
+- `simulacao/controladores.py`: nomes dos oito modos e controlador híbrido.
+- `simulacao/config_neat.py`, `neat_manual.py`, `evolucao.py`: propagação e
+  preservação do perfil de ajuda durante a evolução e o cruzamento.
+- `treinar.py`: treino individual com `--ajuda`.
+- `treinar_todas.py`: execução sequencial, logs e manifesto.
+- `avaliar.py`: seleção das variantes e diferenças emparelhadas.
+- `simulacao/aplicacao.py`: menu com os oito controladores.
+
+O README da versão manual anterior está em `README_manual_anterior.md`; o README
+ainda mais antigo está em `README_versao_anterior.md`. Servem como histórico.
+Os PDFs e resultados anteriores não foram atualizados com conclusões sobre
+variantes que ainda não foram treinadas nem avaliadas.

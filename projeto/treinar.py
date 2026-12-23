@@ -1,22 +1,15 @@
-"""Treino evolutivo da rede que corrige a política Combinado, com neat-python.
+"""Treino próprio de NEAT feedforward, NEAT recorrente ou MLP fixa, com/sem ajuda.
 
-    python treinar.py --geracoes 40 --populacao 50 --duracao 180 --processos 4
-    python treinar.py ... --sementes 101 102 103 104 105 106 107 108   # opcional
+    python treinar.py --rede neat --geracoes 40 --populacao 50 --duracao 180 --processos 4
+    python treinar.py --rede mlp --geracoes 40 --populacao 50 --duracao 180 --processos 4
 
-Tudo o resto está fixo nas constantes abaixo e em neat_config.ini:
-  * genoma NEAT (28 entradas locais, 6 saídas: 3 procura + 3 regresso), com
-    topologia mínima inicial e crescimento por mutação estrutural;
-  * o indivíduo 0 é o genoma neutro, que reproduz o Combinado;
-  * fitness multiobjetivo (entregas, rapidez, cobertura, energia, colisões,
-    bloqueios), igual para todos os controladores;
-  * cada genoma é avaliado nas MESMAS sementes (por omissão 101-104, uma por
-    cenário; mudam-se com --sementes) e a seleção usa 80 % da média + 20 % do
-    pior quartil das simulações;
-  * o melhor genoma de sempre é guardado em melhor_genoma.pkl.
+    python treinar.py --rede neat_recorrente --geracoes 40 --populacao 50 --duracao 180 --processos 4
+    python treinar.py --rede neat_recorrente --ajuda sem --geracoes 30 --duracao 200 --processos 4
 
-Como o treino não tem conjunto de validação, o melhor genoma pode estar
-ligeiramente sobreajustado às arenas das sementes de treino. O ganho real mede-se com
-`python avaliar.py`, que usa sementes nunca vistas no treino.
+Mesmos sensores, saídas, fitness, sementes e seleção para as três arquiteturas.
+NEAT evolui a topologia; MLP evolui apenas pesos/vieses de uma rede densa fixa.
+Os modelos e históricos são separados. Não há validação durante o treino;
+confirma a generalização com avaliar.py em sementes nunca usadas.
 """
 import os
 os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
@@ -24,17 +17,18 @@ os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
 import argparse
 import json
 import multiprocessing as mp
+import random
 import time
 from pathlib import Path
-import neat
+from simulacao.config_neat import TIPOS_REDE, VERSAO_MOTOR
+from simulacao.controladores import MODO_POR_VARIANTE
+from simulacao.variantes import AJUDAS, VERSAO_ABLACAO, validar_ajuda
 import numpy as np
-from simulacao.avaliacao import _tarefa
+from simulacao.avaliacao import _tarefa, VERSAO_AVALIACAO
 from simulacao.evolucao import criar_populacao
-from simulacao.rede_neuronal import guardar_genoma, resumo_genoma
+from simulacao.rede_neuronal import guardar_genoma, resumo_genoma, sufixo_modelo
 
 PASTA = Path(__file__).resolve().parent
-ARQUIVO_GENOMA = PASTA / 'melhor_genoma.pkl'
-ARQUIVO_HISTORICO = PASTA / 'historico_treino.json'
 
 # Constantes fixas (editar aqui se for preciso, não por linha de comandos).
 SEMENTES_TREINO = (101, 102, 103, 104)   # por omissão; 101..104 % 4 -> os 4 cenários, uma vez cada
@@ -45,10 +39,13 @@ FRACAO_PIORES = 0.25
 SEMENTE_NEAT = 2026
 
 
-class Progresso(neat.reporting.BaseReporter):
+class Progresso:
     """Imprime o progresso, guarda o melhor genoma e o histórico."""
 
-    def __init__(self, geracoes, estado, chave_neutro):
+    def __init__(self, geracoes, estado, chave_neutro, arquivo_genoma, arquivo_historico, parametros):
+        self.arquivo_genoma = arquivo_genoma
+        self.arquivo_historico = arquivo_historico
+        self.parametros = parametros
         self.geracoes = geracoes
         self.estado = estado
         self.chave_neutro = chave_neutro
@@ -66,8 +63,8 @@ class Progresso(neat.reporting.BaseReporter):
         limiar = config.species_set_config.compatibility_threshold
         if best.fitness > self.melhor_fitness:
             self.melhor_fitness = best.fitness
-            guardar_genoma(ARQUIVO_GENOMA, best, fitness=float(best.fitness),
-                           geracao=self.geracao, entregues=m['entregues'])
+            guardar_genoma(self.arquivo_genoma, best, fitness=float(best.fitness),
+                           geracao=self.geracao, entregues=m['entregues'], parametros=self.parametros)
         linha = dict(geracao=self.geracao, melhor=float(best.fitness),
                      media=float(fitness.mean()), melhor_global=float(self.melhor_fitness),
                      especies=len(species.species),
@@ -81,55 +78,91 @@ class Progresso(neat.reporting.BaseReporter):
         if self.geracao == 1:
             neutro = self.estado['metricas'][self.chave_neutro]
             self.estado['referencia_neutro'] = neutro
-            print(f"Genoma neutro (= Combinado) nas sementes de treino: fitness "
+            print(f"Genoma neutro (= RW + Feromonas) nas sementes de treino: fitness "
                   f"{neutro['fitness_robusta']:.1f} | entregas {neutro['entregues']:.1f} "
                   f"| energia {neutro['energia']:.0f}", flush=True)
+        linha['parametros'] = self.parametros
         linha['referencia_neutro'] = self.estado.get('referencia_neutro')
         self.historico.append(linha)
-        ARQUIVO_HISTORICO.write_text(json.dumps(self.historico, indent=2), encoding='utf-8')
+        self.arquivo_historico.write_text(json.dumps(self.historico, indent=2), encoding='utf-8')
         print(f"Ger {self.geracao:>3}/{self.geracoes} | melhor {best.fitness:8.1f} "
               f"média {fitness.mean():8.1f} | entregas {m['entregues']:.1f} "
               f"cobertura {100 * m['cobertura']:.1f}% energia {m['energia']:.0f} "
+              f"transporte {m['t_transp_entregues']:.1f}s "
               f"| esp {len(species.species)} (limiar {limiar:.4f}) "
               f"| rede {resumo_genoma(best)} | {time.time() - self.t0:.0f}s", flush=True)
 
 
-def treinar(geracoes, populacao, duracao, processos, sementes=SEMENTES_TREINO):
+def treinar(geracoes, populacao, duracao, processos, sementes=SEMENTES_TREINO,
+            tipo_rede='neat', pasta_saida=PASTA, semente_evolucao=SEMENTE_NEAT,
+            ajuda_temporal='com'):
+    validar_ajuda(ajuda_temporal)
     sementes = tuple(dict.fromkeys(int(x) for x in sementes))   # sem repetidas, ordem mantida
-    if geracoes < 1 or populacao < 4 or duracao <= 0 or processos < 1 or not sementes:
+    if geracoes < 1 or populacao < 4 or not np.isfinite(duracao) or duracao <= 0 or processos < 1 or not sementes:
         raise ValueError('Verifica gerações (>=1), população (>=4), duração (>0), '
                          'processos (>=1) e sementes (pelo menos uma).')
-    pop, config, chave_neutro = criar_populacao(populacao, SEMENTE_NEAT)
+    pop, config, chave_neutro = criar_populacao(populacao, semente_evolucao, tipo_rede, ajuda_temporal)
+    pasta_saida = Path(pasta_saida)
+    pasta_saida.mkdir(parents=True, exist_ok=True)
+    sufixo = sufixo_modelo(tipo_rede, ajuda_temporal)
+    arquivo_genoma = pasta_saida / f'melhor_genoma{sufixo}.pkl'
+    arquivo_historico = pasta_saida / f'historico_treino{sufixo}.json'
+    arquivo_config = pasta_saida / f'config_treino{sufixo}.ini'
+    config.save(str(arquivo_config))
+    parametros = dict(ajuda_temporal=ajuda_temporal, versao_ablacao=VERSAO_ABLACAO,
+                      motor_evolutivo=VERSAO_MOTOR, atualizacao_recorrente='sincrona_por_passo' if tipo_rede == 'neat_recorrente' else None, ambiente='nominal_18_original_sem_ruido', modo_fuga=False, versao_avaliacao=VERSAO_AVALIACAO, rede=tipo_rede, sementes=list(sementes), duracao=duracao,
+                      passo=PASSO, cenario=CENARIO, populacao=populacao, geracoes=geracoes,
+                      processos=processos, semente_evolucao=semente_evolucao,
+                      peso_piores=PESO_PIORES, fracao_piores=FRACAO_PIORES,
+                      configuracao=arquivo_config.read_text(encoding='utf-8'))
+    modo = MODO_POR_VARIANTE[tipo_rede, ajuda_temporal]
     estado = {'metricas': {}}
-    pop.add_reporter(Progresso(geracoes, estado, chave_neutro))
+    pop.add_reporter(Progresso(geracoes, estado, chave_neutro, arquivo_genoma,
+                              arquivo_historico, parametros))
     pool = mp.Pool(processos) if processos > 1 else None
 
     def avaliar_geracao(genomas, _config):
         lista = [g for _, g in genomas]
-        tarefas = [(g, list(sementes), duracao, PASSO, 'Neuroevolução',
+        tarefas = [(g, list(sementes), duracao, PASSO, modo,
                     PESO_PIORES, FRACAO_PIORES, CENARIO) for g in lista]
-        resultados = (pool.map(_tarefa, tarefas, chunksize=1) if pool
-                      else [_tarefa(t) for t in tarefas])
+        # O motor possui RNG privado. Restaura-se também o RNG global do
+        # chamador depois das simulações sequenciais.
+        estado_aleatorio = random.getstate()
+        try:
+            resultados = (pool.map(_tarefa, tarefas, chunksize=1) if pool
+                          else [_tarefa(t) for t in tarefas])
+        finally:
+            random.setstate(estado_aleatorio)
         estado['metricas'] = {}
         for g, m in zip(lista, resultados):
             g.fitness = float(m['fitness_robusta'])
             estado['metricas'][g.key] = m
 
-    print(f'neat-python | população {populacao} | {geracoes} gerações | {duracao:.0f} s por '
+    print(f'{tipo_rede.upper()} | {ajuda_temporal} ajuda temporal | população {populacao} | {geracoes} gerações | {duracao:.0f} s por '
           f'simulação | {len(sementes)} sementes por genoma {list(sementes)} '
           f'({populacao * len(sementes)} simulações por geração) | {processos} processo(s)',
           flush=True)
     try:
         pop.run(avaliar_geracao, geracoes)
+    except BaseException:
+        if pool is not None:
+            pool.terminate()
+        raise
     finally:
         if pool is not None:
             pool.close(); pool.join()
-    print(f'Melhor genoma guardado em {ARQUIVO_GENOMA}', flush=True)
-    print('Confirma o ganho em sementes NUNCA usadas: python avaliar.py', flush=True)
+    print(f'Melhor genoma guardado em {arquivo_genoma}', flush=True)
+    print(f'Avalia em sementes nunca usadas com --redes {tipo_rede} --ajudas {ajuda_temporal} '
+          f'e --pasta-modelos apontado para {pasta_saida.resolve()}', flush=True)
 
 
 if __name__ == '__main__':
-    p = argparse.ArgumentParser(description='Evoluir a rede neuronal com neat-python')
+    p = argparse.ArgumentParser(description='Evolução própria de NEAT, NEAT recorrente e MLP')
+    p.add_argument('--rede', choices=TIPOS_REDE, default='neat')
+    p.add_argument('--ajuda', choices=AJUDAS, default='com',
+                   help='Com ou sem os seis indicadores temporais explícitos nas entradas.')
+    p.add_argument('--pasta-saida', type=Path, default=PASTA)
+    p.add_argument('--semente-evolucao', type=int, default=SEMENTE_NEAT)
     p.add_argument('--geracoes', type=int, default=40)
     p.add_argument('--populacao', type=int, default=50)
     p.add_argument('--duracao', type=float, default=180.0)
@@ -138,4 +171,5 @@ if __name__ == '__main__':
                    help='sementes de treino (por omissão 101 102 103 104); cada uma custa '
                         'uma simulação por genoma e geração')
     a = p.parse_args()
-    treinar(a.geracoes, a.populacao, a.duracao, a.processos, a.sementes)
+    treinar(a.geracoes, a.populacao, a.duracao, a.processos, a.sementes,
+            a.rede, a.pasta_saida, a.semente_evolucao, a.ajuda)

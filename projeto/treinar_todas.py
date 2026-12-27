@@ -20,9 +20,8 @@ import sys
 import time
 from simulacao.config_neat import TIPOS_REDE
 from simulacao.variantes import AJUDAS, VERSAO_ABLACAO
-from simulacao.rede_neuronal import sufixo_modelo, FICHEIROS_CONFIG
-
-PASTA = Path(__file__).resolve().parent
+from simulacao.caminhos import (PROJETO as PASTA, CONFIGURACOES, FICHEIROS_CONFIG,
+                                MODELOS, nova_pasta, pasta_variante)
 
 
 def instante():
@@ -92,7 +91,7 @@ def main():
     p.add_argument('--redes', choices=TIPOS_REDE, nargs='+', default=list(TIPOS_REDE))
     p.add_argument('--ajudas', choices=AJUDAS, nargs='+', default=list(AJUDAS))
     p.add_argument('--pasta-saida', type=Path, default=None,
-                   help='Pasta nova ou vazia. Por omissão cria experiencias/treino_todas_DATA_HORA.')
+                   help='Pasta nova ou vazia. Por omissão cria modelos/treinos/lote_DATA_HORA.')
     p.add_argument('--continuar-em-erro', action='store_true',
                    help='Se um treino falhar, regista o erro e tenta os seguintes; no final devolve erro.')
     a = p.parse_args()
@@ -102,28 +101,23 @@ def main():
     redes = list(dict.fromkeys(a.redes))
     ajudas = list(dict.fromkeys(a.ajudas))
     sementes = list(dict.fromkeys(a.sementes))
-    if a.pasta_saida is None:
-        base = PASTA / 'experiencias' / ('treino_todas_' + datetime.now().strftime('%Y%m%d_%H%M%S'))
-        saida, i = base, 1
-        while saida.exists():
-            saida = base.with_name(f'{base.name}_{i}')
-            i += 1
-    else:
-        saida = a.pasta_saida.resolve()
+    saida = (a.pasta_saida.resolve() if a.pasta_saida is not None
+             else nova_pasta(MODELOS / 'treinos', 'lote'))
     if saida.exists() and (not saida.is_dir() or any(saida.iterdir())):
         p.error(f'A pasta {saida} não está vazia. Escolhe outra para preservar os treinos existentes.')
     saida.mkdir(parents=True, exist_ok=True)
-    configuracoes = {tipo: (PASTA / FICHEIROS_CONFIG[tipo]).read_bytes() for tipo in redes}
+    configuracoes = {tipo: (CONFIGURACOES / FICHEIROS_CONFIG[tipo]).read_bytes() for tipo in redes}
     pasta_configs = saida / 'configuracoes_iniciais'
     pasta_configs.mkdir()
     for tipo, conteudo in configuracoes.items():
         (pasta_configs / FICHEIROS_CONFIG[tipo]).write_bytes(conteudo)
     comuns = dict(geracoes=a.geracoes, populacao=a.populacao, duracao=a.duracao,
                   processos=a.processos, sementes=sementes, semente_evolucao=a.semente_evolucao)
+    (saida / 'logs').mkdir()
     execucoes = []
     for tipo in redes:
         for ajuda in ajudas:
-            sufixo = sufixo_modelo(tipo, ajuda)
+            variante = pasta_variante(tipo, ajuda, Path('.'))
             comando = [sys.executable, '-u', str(PASTA / 'treinar.py'),
                        '--rede', tipo, '--ajuda', ajuda,
                        '--geracoes', str(a.geracoes), '--populacao', str(a.populacao),
@@ -131,10 +125,10 @@ def main():
                        '--semente-evolucao', str(a.semente_evolucao),
                        '--pasta-saida', str(saida), '--sementes', *map(str, sementes)]
             execucoes.append(dict(rede=tipo, ajuda_temporal=ajuda, estado='pendente',
-                                 comando=comando, log=f'treino_{tipo}_{ajuda}_ajuda.log',
-                                 modelo=f'melhor_genoma{sufixo}.pkl',
-                                 historico=f'historico_treino{sufixo}.json',
-                                 configuracao=f'config_treino{sufixo}.ini'))
+                                 comando=comando, log=f'logs/treino_{tipo}_{ajuda}_ajuda.log',
+                                 modelo=(variante / 'genoma.pkl').as_posix(),
+                                 historico=(variante / 'historico.json').as_posix(),
+                                 configuracao=(variante / 'config.ini').as_posix()))
     dados = dict(versao='treino_sequencial_v1', versao_ablacao=VERSAO_ABLACAO,
                  inicio=instante(), estado='em_execucao', parametros_comuns=comuns,
                  pasta_saida=str(saida), execucoes=execucoes)
@@ -152,7 +146,7 @@ def main():
         inicio = time.monotonic()
         try:
             tipo = execucao['rede']
-            if (PASTA / FICHEIROS_CONFIG[tipo]).read_bytes() != configuracoes[tipo]:
+            if (CONFIGURACOES / FICHEIROS_CONFIG[tipo]).read_bytes() != configuracoes[tipo]:
                 raise ValueError('A configuração foi alterada durante o lote. Usa uma pasta nova para outro conjunto de parâmetros.')
             codigo = executar(execucao['comando'], saida / execucao['log'])
             # Confere apenas se o subprocesso produziu os artefactos esperados;

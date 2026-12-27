@@ -10,6 +10,7 @@ import random
 from pathlib import Path
 import numpy as np
 from simulacao.config_neat import ConfiguracaoNEAT, TIPOS_REDE, VERSAO_MOTOR
+from simulacao.caminhos import CONFIGURACOES, FICHEIROS_CONFIG, MODELOS, caminho_modelo
 from simulacao.neat_manual import GenomaNEAT, GeneNo, GeneConexao, RegistroInovacoes
 from simulacao.rede_mlp import GenomaMLP
 from simulacao.variantes import (INDICES_TEMPORAIS, VERSAO_ABLACAO,
@@ -20,25 +21,10 @@ SAIDAS_POR_MODO = 3
 SAIDAS = 6
 CHAVES_ENTRADA = tuple(-(i + 1) for i in range(ENTRADAS))
 CHAVES_SAIDA = tuple(range(SAIDAS))
-PASTA = Path(__file__).resolve().parent.parent
 VERSOES = {'neat': 'neat_manual_v1', 'neat_recorrente': 'neat_recorrente_manual_v1',
            'mlp': 'mlp_manual_v1'}
 VERSAO_GENOMA, VERSAO_MLP = VERSOES['neat'], VERSOES['mlp']
-SUFIXOS = {'neat': '_neat_manual', 'neat_recorrente': '_neat_recorrente', 'mlp': '_mlp_manual'}
-FICHEIROS_MODELO = {tipo: PASTA / f'melhor_genoma{sufixo}.pkl' for tipo, sufixo in SUFIXOS.items()}
-FICHEIROS_CONFIG = {'neat': 'neat_config.ini', 'neat_recorrente': 'neat_recorrente_config.ini',
-                    'mlp': 'mlp_config.ini'}
-
-
-def sufixo_modelo(tipo_rede, ajuda_temporal='com'):
-    validar_ajuda(ajuda_temporal)
-    if tipo_rede not in TIPOS_REDE:
-        raise ValueError(f'Tipo de rede inválido: {tipo_rede}')
-    return SUFIXOS[tipo_rede] + ('_sem_ajuda' if ajuda_temporal == 'sem' else '')
-
-
-def caminho_modelo(tipo_rede, ajuda_temporal='com', pasta=PASTA):
-    return Path(pasta) / f'melhor_genoma{sufixo_modelo(tipo_rede, ajuda_temporal)}.pkl'
+FICHEIROS_MODELO = {tipo: caminho_modelo(tipo) for tipo in TIPOS_REDE}
 
 
 # As opções antigas continuam a selecionar os modelos com ajuda.
@@ -53,7 +39,7 @@ OPCOES_MODELO = {
 
 
 def adicionar_argumentos_modelos(parser):
-    parser.add_argument('--pasta-modelos', type=Path, default=PASTA,
+    parser.add_argument('--pasta-modelos', type=Path, default=MODELOS,
                         help='Pasta com os modelos; pode ser a saída de treinar_todas.py.')
     for (tipo, ajuda), opcao in OPCOES_MODELO.items():
         parser.add_argument(opcao, type=Path, default=None,
@@ -69,7 +55,7 @@ def caminhos_modelos(argumentos):
 def carregar_config(populacao=None, tipo_rede='neat', ajuda_temporal='com'):
     if tipo_rede not in TIPOS_REDE:
         raise ValueError(f'Tipo de rede inválido: {tipo_rede}')
-    return ConfiguracaoNEAT(PASTA / FICHEIROS_CONFIG[tipo_rede], tipo_rede, populacao, ajuda_temporal)
+    return ConfiguracaoNEAT(CONFIGURACOES / FICHEIROS_CONFIG[tipo_rede], tipo_rede, populacao, ajuda_temporal)
 
 
 def zerar_genoma(genoma):

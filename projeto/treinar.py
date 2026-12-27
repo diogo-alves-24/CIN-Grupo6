@@ -26,9 +26,8 @@ from simulacao.variantes import AJUDAS, VERSAO_ABLACAO, validar_ajuda
 import numpy as np
 from simulacao.avaliacao import _tarefa, VERSAO_AVALIACAO
 from simulacao.evolucao import criar_populacao
-from simulacao.rede_neuronal import guardar_genoma, resumo_genoma, sufixo_modelo
-
-PASTA = Path(__file__).resolve().parent
+from simulacao.rede_neuronal import guardar_genoma, resumo_genoma
+from simulacao.caminhos import MODELOS, nova_pasta, pasta_variante
 
 # Constantes fixas (editar aqui se for preciso, não por linha de comandos).
 SEMENTES_TREINO = (101, 102, 103, 104)   # por omissão; 101..104 % 4 -> os 4 cenários, uma vez cada
@@ -94,20 +93,23 @@ class Progresso:
 
 
 def treinar(geracoes, populacao, duracao, processos, sementes=SEMENTES_TREINO,
-            tipo_rede='neat', pasta_saida=PASTA, semente_evolucao=SEMENTE_NEAT,
+            tipo_rede='neat', pasta_saida=None, semente_evolucao=SEMENTE_NEAT,
             ajuda_temporal='com'):
     validar_ajuda(ajuda_temporal)
     sementes = tuple(dict.fromkeys(int(x) for x in sementes))   # sem repetidas, ordem mantida
     if geracoes < 1 or populacao < 4 or not np.isfinite(duracao) or duracao <= 0 or processos < 1 or not sementes:
         raise ValueError('Verifica gerações (>=1), população (>=4), duração (>0), '
                          'processos (>=1) e sementes (pelo menos uma).')
+    pasta_saida = (Path(pasta_saida).resolve() if pasta_saida is not None
+                   else nova_pasta(MODELOS / 'treinos', tipo_rede))
+    variante = pasta_variante(tipo_rede, ajuda_temporal, pasta_saida)
+    arquivo_genoma = variante / 'genoma.pkl'
+    arquivo_historico = variante / 'historico.json'
+    arquivo_config = variante / 'config.ini'
+    if any(f.exists() for f in (arquivo_genoma, arquivo_historico, arquivo_config)):
+        raise FileExistsError(f'Já existe um treino em {variante}. Escolhe outra --pasta-saida.')
     pop, config, chave_neutro = criar_populacao(populacao, semente_evolucao, tipo_rede, ajuda_temporal)
-    pasta_saida = Path(pasta_saida)
-    pasta_saida.mkdir(parents=True, exist_ok=True)
-    sufixo = sufixo_modelo(tipo_rede, ajuda_temporal)
-    arquivo_genoma = pasta_saida / f'melhor_genoma{sufixo}.pkl'
-    arquivo_historico = pasta_saida / f'historico_treino{sufixo}.json'
-    arquivo_config = pasta_saida / f'config_treino{sufixo}.ini'
+    variante.mkdir(parents=True, exist_ok=True)
     config.save(str(arquivo_config))
     parametros = dict(ajuda_temporal=ajuda_temporal, versao_ablacao=VERSAO_ABLACAO,
                       motor_evolutivo=VERSAO_MOTOR, atualizacao_recorrente='sincrona_por_passo' if tipo_rede == 'neat_recorrente' else None, ambiente='nominal_18_original_sem_ruido', modo_fuga=False, versao_avaliacao=VERSAO_AVALIACAO, rede=tipo_rede, sementes=list(sementes), duracao=duracao,
@@ -161,7 +163,7 @@ if __name__ == '__main__':
     p.add_argument('--rede', choices=TIPOS_REDE, default='neat')
     p.add_argument('--ajuda', choices=AJUDAS, default='com',
                    help='Com ou sem os seis indicadores temporais explícitos nas entradas.')
-    p.add_argument('--pasta-saida', type=Path, default=PASTA)
+    p.add_argument('--pasta-saida', type=Path, help='Pasta do lote. Por omissão usa modelos/treinos/.')
     p.add_argument('--semente-evolucao', type=int, default=SEMENTE_NEAT)
     p.add_argument('--geracoes', type=int, default=40)
     p.add_argument('--populacao', type=int, default=50)

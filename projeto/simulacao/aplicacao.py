@@ -78,7 +78,7 @@ def executar():
                     simulacao = criar_simulacao(escolha, **condicoes)
                     if simulacao is None:
                         _, tipo, ajuda = FICHEIROS_GENOMA[MODOS[escolha]]
-                        mensagem = f'Sem modelo válido: python treinar.py --rede {tipo} --ajuda {ajuda}'
+                        mensagem = f'Modelo {tipo} {ajuda} ajuda indisponível. Verifica a pasta indicada em --pasta-modelos.'
                     else:
                         estado, acumulador, mensagem = 'SIMULACAO', 0.0, ''
             elif evento.type == pygame.KEYDOWN:

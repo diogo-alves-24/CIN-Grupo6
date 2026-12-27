@@ -149,6 +149,7 @@ def simular(modo, semente, duracao, passo=0.05, genoma=None, cenario='variado',
         progresso_regresso=progresso_carga, tempos_transporte=transportes_entregues
     )
     return dict(
+        num_recursos=n,
         fitness=pontuacao,
         tempo_simulado=float(sim.tempo_decorrido),
         entregues=float(entregues),

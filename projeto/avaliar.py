@@ -4,11 +4,10 @@ python avaliar.py                           # três redes, 20 sementes, 300 s
 python avaliar.py --redes neat neat_recorrente # comparar os dois NEAT
 python avaliar.py --testes desempenho       # apenas benchmark nominal
 python avaliar.py --testes robustez         # nominal + ruído e falhas
-python avaliar.py --testes desempenho --ruido 0.1 --saida teste_ruido.json
+python avaliar.py --testes desempenho --ruido 0.1 --saida resultados/teste_ruido
 
 Os modelos ficam congelados. A saída inclui JSON, CSV, gráficos e HTML. --ajudas com sem compara as duas
 variantes de cada rede. --pasta-modelos aceita a saída de treinar_todas.py.
-O benchmark nominal também é exportado no formato anterior para ablações.
 """
 import os
 os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
@@ -22,6 +21,7 @@ import multiprocessing as mp
 import platform
 import time
 from pathlib import Path
+from datetime import datetime, timezone
 from importlib.metadata import version
 import numpy as np
 from simulacao.experiencias import PERFIS_OBSTACULOS
@@ -29,7 +29,9 @@ from simulacao.avaliacao import simular, VERSAO_AVALIACAO
 from simulacao.rede_neuronal import (carregar_genoma, adicionar_argumentos_modelos,
                                      caminhos_modelos)
 from simulacao.config_neat import TIPOS_REDE, VERSAO_MOTOR
-from simulacao.controladores import MODO_POR_VARIANTE, MODOS_NEURONAIS
+from simulacao.controladores import MODO_POR_VARIANTE
+from simulacao.caminhos import RESULTADOS, caminho_registado, nova_pasta
+from tabela import gerar_tabela
 from simulacao.variantes import AJUDAS, VERSAO_ABLACAO
 
 PASTA = Path(__file__).resolve().parent
@@ -38,7 +40,8 @@ METRICAS = ('fitness', 'entregues', 't50', 't100', 't_transp', 't_transp_entregu
             'progresso_regresso', 'cobertura',
             'energia', 'colisoes', 'bordas', 'tempo_bloqueado', 'bloqueios', 'concluiu')
 # Quanto menor melhor:
-MENOR_MELHOR = {'t50', 't100', 't_transp', 't_transp_entregues', 'bordas', 'energia', 'colisoes', 'tempo_bloqueado', 'bloqueios'}
+MENOR_MELHOR = {'t50', 't100', 't_transp', 't_transp_entregues', 'bordas', 'energia', 'colisoes', 'tempo_bloqueado', 'bloqueios', 'tempo_cpu', 'tempo_real',
+                'energia_por_agente', 'energia_por_entrega', 'cpu_por_segundo_simulado', 't100_sucesso'}
 
 
 def _tarefa(args):
@@ -55,7 +58,8 @@ def bootstrap_ic(diferencas, n=10000, seed=0):
 
 METRICAS_ESTUDO = (*METRICAS, 'tempo_simulado', 'tempo_real', 'tempo_cpu',
                    'energia_por_agente', 'energia_por_entrega', 'entregas_por_agente',
-                   'entregas_por_segundo', 'cpu_por_segundo_simulado')
+                   'entregas_por_segundo', 'cpu_por_segundo_simulado',
+                   'taxa_recolha', 'entregas_por_segundo_limite', 't100_sucesso')
 
 
 def criar_condicoes(testes):
@@ -86,6 +90,12 @@ def executar_tarefa(tarefa):
                      energia_por_entrega=resultado['energia']/e if e else None,
                      entregas_por_agente=e/n, entregas_por_segundo=e/t if t else 0.0,
                      cpu_por_segundo_simulado=resultado['tempo_cpu']/t if t else None)
+    # Ausência de entregas não é um transporte de duração zero.
+    if not e:
+        resultado['t_transp_entregues'] = None
+    resultado.update(taxa_recolha=e/resultado['num_recursos'],
+                     entregas_por_segundo_limite=e/duracao,
+                     t100_sucesso=resultado['t100'] if resultado['concluiu'] else None)
     return dict(modo=modo,semente=semente,condicao=condicao['nome'],**resultado)
 
 
@@ -100,7 +110,7 @@ def resumir(registos):
     for condicao,modo in sorted({(r['condicao'],r['modo']) for r in registos}):
         linhas=[r for r in registos if r['condicao']==condicao and r['modo']==modo]
         for metrica in METRICAS_ESTUDO:
-            valores=[r[metrica] for r in linhas if r[metrica] is not None]
+            valores=[r[metrica] for r in linhas if r.get(metrica) is not None]
             resumo.append(dict(condicao=condicao,modo=modo,metrica=metrica,n=len(valores),
                 media=float(np.mean(valores)) if valores else None,
                 desvio=float(np.std(valores,ddof=1)) if len(valores)>1 else None,
@@ -131,11 +141,11 @@ def comparar(registos):
             if sem in modos and com in modos:
                 pares.append(('ajuda_temporal',c,sem,c,com))
         if c!='nominal':
-            pares += [('condicoes',c,m,'nominal',m) for m in modos if m in MODOS_NEURONAIS]
+            pares += [('condicoes',c,m,'nominal',m) for m in modos ]
     comparacoes=[]
     for tipo,c1,m1,c0,m0 in pares:
         for metrica in METRICAS_ESTUDO:
-            dados=[(indice[(c1,m1,s)][metrica],indice[(c0,m0,s)][metrica]) for s in sementes
+            dados=[(indice[(c1,m1,s)].get(metrica),indice[(c0,m0,s)].get(metrica)) for s in sementes
                    if (c1,m1,s) in indice and (c0,m0,s) in indice]
             dados=[(a,b) for a,b in dados if a is not None and b is not None]
             if not dados:
@@ -218,26 +228,6 @@ conserva apenas ativações privadas por agente durante o episódio, com pesos f
     (pasta/'relatorio.html').write_text(texto,encoding='utf-8')
 
 
-
-def exportar_benchmark(caminho, dados):
-    """Preserva o formato modo -> semente -> métricas usado pelas ablações."""
-    resultados = {modo: {} for modo in dados['modos']}
-    for registo in dados['simulacoes']:
-        if registo['condicao'] == 'nominal':
-            resultados[registo['modo']][str(registo['semente'])] = {
-                k: v for k, v in registo.items()
-                if k not in ('modo', 'semente', 'condicao')}
-    caminho.parent.mkdir(parents=True, exist_ok=True)
-    caminho.write_text(json.dumps(resultados, indent=2, ensure_ascii=False, allow_nan=False), encoding='utf-8')
-    referencia = next(c for c in dados['condicoes'] if c['nome'] == 'nominal')
-    metadados = {k: dados[k] for k in ('versao_avaliacao', 'modo_fuga', 'sementes', 'duracao', 'passo', 'cenario')}
-    metadados['ajudas'] = dados.get('ajudas', ['com'])
-    metadados['versao_ablacao'] = dados.get('versao_ablacao', VERSAO_ABLACAO)
-    metadados['condicoes'] = {k: referencia[k] for k in ('num_agentes', 'perfil_obstaculos', 'ruido', 'falha')}
-    caminho.with_suffix('.meta.json').write_text(json.dumps(metadados, indent=2), encoding='utf-8')
-    print(f'Benchmark de referência: {caminho.resolve()}', flush=True)
-
-
 def mostrar_resultados(dados):
     """Mostra arquitetura e ablação; todas as diferenças são candidato - referência."""
     indice = {(r['condicao'], r['modo'], r['metrica']): r['media'] for r in dados['resumo']}
@@ -281,13 +271,23 @@ def main():
     p.add_argument('--redes',nargs='+',choices=TIPOS_REDE,default=list(TIPOS_REDE),
                    help='Redes a avaliar; inclui sempre Random Walk e RW + Feromonas.')
     p.add_argument('--permitir-modelos-em-falta',action='store_true')
-    p.add_argument('--saida',type=Path,default=PASTA/'resultados_avaliacao_ajudas')
+    p.add_argument('--saida', type=Path,
+                   help='Pasta de saída. Por omissão cria resultados/avaliacao_DATA_HORA.')
     p.add_argument('--agentes',type=int,default=18)
     p.add_argument('--obstaculos',choices=PERFIS_OBSTACULOS,default='original')
     p.add_argument('--ruido',type=float,default=0.0)
     p.add_argument('--falha',type=float,default=0.0)
+    p.add_argument('--gerar-tabela', '--gerar-painel', dest='gerar_tabela', type=Path,
+                   help='Cria tabela.html junto de um resultados.json, sem simular.')
     p.add_argument('--mostrar-resultados',type=Path,help='Mostra um resultados.json existente sem repetir as simulações.')
     a=p.parse_args()
+    if a.gerar_tabela is not None:
+        try:
+            dados = json.loads(a.gerar_tabela.read_text(encoding='utf-8'))
+            print(gerar_tabela(dados, a.gerar_tabela.parent / 'tabela.html'))
+        except (OSError, ValueError, KeyError, TypeError) as erro:
+            p.error(f'Não foi possível gerar a tabela. {erro}')
+        return
     if a.mostrar_resultados is not None:
         try:
             dados = json.loads(a.mostrar_resultados.read_text(encoding='utf-8'))
@@ -302,10 +302,14 @@ def main():
     personalizada = (a.agentes != 18 or a.obstaculos != 'original' or a.ruido != 0 or a.falha != 0)
     if personalizada and set(a.testes) != {'desempenho'}:
         p.error('Para uma condição personalizada usa --testes desempenho. A bateria completa usa a referência nominal.')
+    if a.saida is None:
+        a.saida = nova_pasta(RESULTADOS, 'avaliacao')
     # Uma saída .json mantém a exportação anterior; o estudo fica numa pasta irmã.
     ficheiro_benchmark = a.saida if a.saida.suffix.lower() == '.json' else a.saida/'resultados_benchmark.json'
     if a.saida.suffix.lower() == '.json':
         a.saida = a.saida.with_name(a.saida.stem + '_estudo')
+    if (a.saida / 'resultados.json').exists() or (a.saida / 'parciais.jsonl').exists() or ficheiro_benchmark.exists():
+        p.error('Já existem resultados neste destino. Indica outra --saida ou omite a opção.')
     if not np.isfinite(a.duracao) or not np.isfinite(a.passo) or a.duracao<=0 or a.passo<=0 or a.processos<1:
         p.error('Duração/passo positivos e processos >= 1.')
     sementes=list(dict.fromkeys(a.sementes))
@@ -322,7 +326,7 @@ def main():
             continue
         try: modelos[modo], metadados=carregar_genoma(ficheiro,tipo_esperado=tipo,devolver_metadados=True,ajuda_esperada=ajuda)
         except ValueError as erro: p.error(str(erro))
-        fontes[modo]=dict(caminho=str(ficheiro.resolve()),sha256=hashlib.sha256(ficheiro.read_bytes()).hexdigest(),metadados=metadados)
+        fontes[modo]=dict(caminho=caminho_registado(ficheiro),sha256=hashlib.sha256(ficheiro.read_bytes()).hexdigest(),metadados=metadados)
         parametros=metadados.get('parametros',{})
         if metadados.get('importado_legado'):
             avisos.append(f'{modo}: modelo treinado pelo motor antigo, importado apenas para inferência.')
@@ -356,6 +360,10 @@ def main():
     print(f'{len(condicoes)} condições × {len(modelos)} modos × {len(sementes)} sementes = {len(tarefas)} simulações.',flush=True)
     if ausentes: print('AVISO: modelos ausentes: '+', '.join(ausentes),flush=True)
     for aviso in avisos: print('AVISO: '+aviso,flush=True)
+    # Regista a implementação efetiva: estudos antigos podem partilhar a
+    # mesma versão declarada apesar de conterem alterações de comportamento.
+    ficheiros_codigo = [Path(__file__), *sorted((PASTA/'simulacao').glob('*.py'))]
+    codigo_sha256 = {str(f.relative_to(PASTA)):hashlib.sha256(f.read_bytes()).hexdigest() for f in ficheiros_codigo}
     registos=[]
     pool=mp.Pool(a.processos) if a.processos>1 else None
     inicio=time.perf_counter()
@@ -372,7 +380,9 @@ def main():
     finally:
         if pool: pool.close(); pool.join()
     registos.sort(key=lambda r:(r['condicao'],r['modo'],r['semente']))
-    dados=dict(versao='avaliacao_ajudas_v1',versao_ablacao=VERSAO_ABLACAO,
+    dados=dict(versao='avaliacao_painel_v2',codigo_sha256=codigo_sha256,
+        instante_utc=datetime.now(timezone.utc).isoformat(),
+        num_recursos=registos[0]['num_recursos'],versao_ablacao=VERSAO_ABLACAO,
         ajudas=list(dict.fromkeys(a.ajudas)),motor_inferencia=VERSAO_MOTOR,versao_avaliacao=VERSAO_AVALIACAO,modo_fuga=False,
         sementes=sementes,duracao=a.duracao,passo=a.passo,cenario=a.cenario,processos=a.processos,
         condicoes=condicoes,modos=list(modelos),modelos=fontes,modelos_ausentes=ausentes,avisos=avisos,
@@ -383,8 +393,9 @@ def main():
     escrever_csv(a.saida/'simulacoes.csv',registos)
     escrever_csv(a.saida/'resumo.csv',dados['resumo'])
     escrever_csv(a.saida/'comparacoes.csv',dados['comparacoes'])
-    exportar_benchmark(ficheiro_benchmark, dados)
     mostrar_resultados(dados)
+    pagina = gerar_tabela(dados, a.saida / 'tabela.html')
+    print(f'Tabela de comparação: {pagina.resolve()}')
     gerar_relatorio(a.saida,dados)
     print(f'Relatório: {(a.saida/"relatorio.html").resolve()}')
 

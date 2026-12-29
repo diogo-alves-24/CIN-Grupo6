@@ -3,6 +3,7 @@ import argparse
 import pygame
 from simulacao.configuracao import LARGURA, ALTURA, FPS
 from simulacao.mundo import Simulacao, CENARIOS
+from simulacao.protocolo import VERSAO_AVALIACAO
 from simulacao.desenho import desenhar, desenhar_resultado
 from simulacao.controladores import MODOS, MODOS_NEURONAIS, NOMES_MODOS, VARIANTE_POR_MODO
 from simulacao.rede_neuronal import (carregar_genoma, caminho_modelo,
@@ -24,7 +25,10 @@ def criar_simulacao(indice, cenario='agrupado', semente=42, num_agentes=18,
         if not ficheiro.exists():
             return None
         try:
-            genoma = carregar_genoma(ficheiro, tipo_esperado=tipo, ajuda_esperada=ajuda)
+            genoma, dados = carregar_genoma(ficheiro, tipo_esperado=tipo, ajuda_esperada=ajuda,
+                                             devolver_metadados=True)
+            if dados.get('parametros', {}).get('versao_avaliacao') != VERSAO_AVALIACAO:
+                return None
         except ValueError:
             return None
     return Simulacao(modo, semente=semente, genoma=genoma, cenario=cenario,
@@ -92,7 +96,7 @@ def executar():
                     if tecla == pygame.K_c:
                         novas['cenario'] = CENARIOS[(CENARIOS.index(novas['cenario'])+1)%len(CENARIOS)]
                     elif tecla == pygame.K_o:
-                        novas['perfil_obstaculos'] = PERFIS_OBSTACULOS[(PERFIS_OBSTACULOS.index(novas['perfil_obstaculos'])+1)%3]
+                        novas['perfil_obstaculos'] = PERFIS_OBSTACULOS[(PERFIS_OBSTACULOS.index(novas['perfil_obstaculos'])+1)%len(PERFIS_OBSTACULOS)]
                     elif tecla == pygame.K_n:
                         novas['semente'] += 1
                     elif tecla == pygame.K_a:
@@ -113,7 +117,7 @@ def executar():
                     setattr(simulacao,campo,not getattr(simulacao,campo))
                 elif tecla == pygame.K_t:
                     tipos = ('ambas','comida','casa')
-                    simulacao.tipo_feromona = tipos[(tipos.index(simulacao.tipo_feromona)+1)%3]
+                    simulacao.tipo_feromona = tipos[(tipos.index(simulacao.tipo_feromona)+1)%len(PERFIS_OBSTACULOS)]
                 elif tecla == pygame.K_p:
                     velocidades = (1,2,4,8)
                     simulacao.velocidade_simulacao = velocidades[(velocidades.index(simulacao.velocidade_simulacao)+1)%4]

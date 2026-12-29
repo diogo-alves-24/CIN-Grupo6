@@ -33,9 +33,12 @@ def desenhar(ecra, sim, fonte, fonte_pequena):
     pygame.draw.circle(ecra, (108,228,164), POSICAO_NINHO, RAIO_NINHO, 3)
     etiqueta = fonte_pequena.render('NINHO', True, BRANCO)
     ecra.blit(etiqueta, etiqueta.get_rect(center=POSICAO_NINHO))
-    for obstaculo in sim.obstaculos:
+    for i, obstaculo in enumerate(sim.obstaculos):
         pygame.draw.circle(ecra, (101,105,117), obstaculo.centro, obstaculo.raio)
         pygame.draw.circle(ecra, (160,167,180), obstaculo.centro, obstaculo.raio, 2)
+        if sim.movimento:
+            ponta = obstaculo.centro + sim.movimento.velocidades[i].normalize()*obstaculo.raio
+            pygame.draw.line(ecra, (255,190,80), obstaculo.centro, ponta, 3)
     for recurso in sim.recursos:
         if recurso.disponivel:
             pygame.draw.circle(ecra, (245,217,87), recurso.posicao, RAIO_RECURSO)
@@ -53,7 +56,7 @@ def desenhar(ecra, sim, fonte, fonte_pequena):
         f'FORRAGEAMENTO | {sim.modo.upper()} | cenário {sim.cenario} | {sim.velocidade_simulacao}x',
         f'Tempo: {sim.tempo_decorrido:6.1f}s  Agentes: {len(sim.agentes)}  Exploradores: {m["exploradores"]}  Recolhedores: {m["recolhedores"]}',
         f'Entregues: {m["entregues"]}  Transportados: {m["transportados"]}  Disponíveis: {m["disponiveis"]}',
-        f'Energia acumulada (unid. simuladas): {m["energia"]:.0f}',
+        f'Energia acumulada (unid. simuladas): {m["energia"]:.0f} | Choques entre agentes: {sim.contactos.total}',
         f'Mapa: {sim.perfil_obstaculos} | semente {sim.semente} | ruído {sim.ruido:.0%} | falhas {sim.falha:.0%}',
         'C: cenário  O: obstáculos  N: semente  A: agentes  B: sensores (reiniciam)',
         'P: velocidade  R: repetir  M: menu  H: painel',

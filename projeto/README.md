@@ -1,152 +1,97 @@
-# Forrageamento espacial com robótica de enxame
+# Forrageamento espacial | Grupo 6
 
-Abre [tabela.html](tabela.html) no navegador para consultar os oito controladores.
-A página funciona offline e já inclui as 1 600 simulações guardadas. Não é preciso
-instalar Python, treinar ou avaliar para ver os resultados.
+Projeto de Computação Inspirada na Natureza. O simulador compara o passeio aleatório, a coordenação por feromonas e três redes neuronais (MLP, NEAT e NEAT Rec), cada uma com e sem ajuda temporal. A missão consiste em entregar 36 recursos no ninho.
 
-A primeira tabela mostra as médias da condição selecionada. A segunda dá o mesmo
-peso às dez condições e destaca o modelo com maior *fitness* média. As variantes
-com e sem ajuda temporal têm linhas separadas. A ordenação das linhas mantém-se
-quando mudas de condição.
+## Preparação em macOS ou Linux
 
-## Onde está cada coisa
+Abre o terminal na pasta que contém este README. Usa de preferência a mesma versão de Python 3.12 em todos os computadores. A versão de referência para o Docker é 3.12.10.
 
-| Local | Conteúdo |
-|---|---|
-| `simulacao/` | Ambiente, agentes, sensores, feromonas, controladores e evolução. Os caminhos dos modelos e das configurações estão em `caminhos.py`. |
-| `configuracoes/` | Os três ficheiros INI de entrada para novos treinos. |
-| `modelos/` | Os seis modelos treinados que deram origem à avaliação incluída. |
-| `resultados/` | Registos das simulações, médias, comparações por semente e manifesto do treino. |
-| `../artigo/` | Relatório e apresentação originais do grupo. |
-
-Cada arquitetura tem duas variantes. Por exemplo, em `modelos/mlp/com_ajuda/`
-encontras `genoma.pkl` com os pesos e a estrutura da rede, `historico.json`
-com a evolução ao longo das gerações e `config.ini` com os parâmetros usados
-nesse treino. As outras variantes seguem a mesma organização.
-
-```text
-modelos/
-├── mlp/
-│   ├── com_ajuda/
-│   └── sem_ajuda/
-├── neat/
-│   ├── com_ajuda/
-│   └── sem_ajuda/
-└── neat_recorrente/
-    ├── com_ajuda/
-    └── sem_ajuda/
-```
-
-O passeio aleatório e o controlador com feromonas usam regras programadas em
-`simulacao/controladores.py`. Por isso, não precisam de ficheiros de treino.
-
-## Abrir o simulador
-
-Usa Python 3.10 ou superior. Executa os comandos a partir da pasta `projeto`.
-Se já tens um ambiente Python com as dependências instaladas, basta o segundo comando.
-
-```bash
+~~~sh
+python3.12 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
-python main.py
-```
+export PYTHONHASHSEED=0 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+~~~
 
-O menu carrega automaticamente as redes da pasta `modelos/`. As teclas 1 e 2
-selecionam os controladores manuais. As teclas 3, 4 e 5 selecionam NEAT, MLP e
-NEAT recorrente com ajuda. As teclas 6, 7 e 8 selecionam as variantes sem ajuda.
+Se reabrires o terminal, repete os comandos `source` e `export`.
 
-| Teclas | Função |
+O simulador também permite usar as duas estratégias manuais antes de treinar.
+
+~~~sh
+python main.py --agentes 18
+~~~
+
+## Protocolo completo
+
+~~~sh
+python treinar_todas.py --geracoes 50 --populacao 50 --duracao 200 --processos 4 --sementes 101 102 103 104 --semente-evolucao 2026 --pasta-saida modelos
+python avaliar.py --pasta-modelos modelos --duracao 300 --processos 4 --saida resultados
+open resultados/tabela.html
+~~~
+
+O comando `open` abre a tabela no macOS. Em Linux, usa `xdg-open resultados/tabela.html`.
+
+O treino das seis variantes é sequencial. Cada genoma é avaliado com 18 agentes, sensores sem perturbações e o perfil original de obstáculos. As sementes 101 a 104 correspondem aos cenários agrupado, disperso, distante e próximo. Os obstáculos ficam parados e o cenário próximo não inclui obstáculos. As colisões entre agentes mantêm-se ativas.
+
+Com os comandos acima são **4 episódios por genoma**, 10 000 por variante e 60 000 no lote. A pontuação de treino combina 80% da média dos quatro episódios com 20% da pior pontuação. Acompanha o progresso em `modelos/logs` e `modelos/manifesto_treino.json`.
+
+Se já treinaste com obstáculos móveis, guarda esse lote separadamente. Para avaliar o movimento como uma condição inédita, treina de novo numa pasta vazia.
+
+A avaliação usa por omissão as sementes 9001 a 9020, sem sobreposição com o treino, e as seis redes congeladas mais Aleatório e Feromonas. Cada uma das 12 condições recebe o mesmo peso na média global. São 240 episódios por controlador e 1 920 no total. O passo é 0,05 s.
+
+| Grupo | Condições |
 |---|---|
-| Espaço, P, R, M | Pausa, velocidade de reprodução, repetir o mapa, voltar ao menu |
-| C, O, N, A, B | Mudar cenário, obstáculos, semente, número de agentes ou perturbação sensorial |
-| H, F, S, T | Mostrar o painel, as feromonas ou os sensores e alternar o tipo de feromona |
+| Referência | 18 agentes, obstáculos originais |
+| Escala | 10, 50 ou 200 agentes, 36 recursos |
+| Geometria fixa | 18 agentes, obstáculos deslocados ou densos |
+| Movimento | 18 agentes, obstáculos móveis, sem ruído nem falhas |
+| Sensores | 18 agentes, perfil original, ruído de 10% ou 20%, falhas de 10% ou 30%, separadamente |
+| Combinada | 18 agentes, perfil original, ruído de 10% e falhas de 10% |
 
-## Atualizar a página a partir de dados guardados
+Só a condição de movimento usa obstáculos móveis. Para isolar o efeito do movimento, compara-a com a condição de obstáculos deslocados. Ambas começam com a mesma geometria e os mesmos recursos.
 
-```bash
-python tabela.py
-```
+O primeiro e o segundo comandos recusam sobrescrever um lote ou resultados existentes. Para uma repetição independente, escolhe pastas novas. Se mudares a pasta de treino, passa-a também em --pasta-modelos na avaliação e na interface. Para treinar uma única variante, usa, por exemplo, `python treinar.py --rede mlp --ajuda com --geracoes 50 --populacao 50 --duracao 200 --processos 4 --pasta-saida lote_mlp`.
 
-Este comando lê `resultados/resultados.json` e escreve `tabela.html` na pasta
-do projeto. Usa apenas a biblioteca padrão de Python. Para outro estudo, indica
-o respetivo JSON. A página fica ao lado desse ficheiro, a menos que escolhas outro
-destino com `--saida`.
+## Ler as métricas
 
-```bash
-python tabela.py resultados/novo_estudo/resultados.json
-```
+- resultados/tabela.html contém as médias por condição e globais. resultados/relatorio.html acrescenta gráficos de desempenho, custos e contactos.
+- resultados/resultados.json e simulacoes.csv contêm os ensaios individuais. resultados_benchmark.json só inclui a referência. resumo.csv contém médias e intervalos. Em comparacoes.csv filtra tipo=movimento para medir o efeito de pôr em movimento os obstáculos do perfil deslocado, com o mesmo mapa de partida. O delta é móvel menos fixo.
+- colisoes mede contactos com obstáculos. bordas regista contactos com a arena. colisoes_agentes conta cada par em choque uma vez por sequência de passos consecutivos. colisoes_por_agente é o número médio de participações em choques (duas por par, dividido por N). percurso_obstaculos é a soma das distâncias que os obstáculos percorreram em píxeis.
+- A aptidão anterior recebe uma penalização adicional de 35 vezes min(1, choques entre agentes / (N × max(1, T/30))), com T em segundos. A soma dos pesos secundários absolutos passa a 990, abaixo dos 1 000 pontos de uma entrega. O peso 35 é uma escolha experimental. Verifica pares_norm para identificar saturação.
 
-## Avaliar os modelos
+## Física e demonstração
 
-Para uma experiência curta com os oito controladores, apenas na condição nominal,
-usa duas sementes e limita cada episódio a 60 segundos.
+Os agentes são discos de raio 7. A colocação hexagonal começa no centro e estende-se para fora do ninho nas equipas grandes. Apenas os exploradores que passaram pelo ninho podem iniciar um trilho de casa. A posição inicial afeta o tempo até aos primeiros recursos e a cobertura inicial. A ordem de atualização é rotativa. A grelha espacial só serve à física.
 
-```bash
-python avaliar.py --ajudas com sem --testes desempenho --sementes 9001 9002 --duracao 60 --saida resultados/ensaio
-```
+Uma trajetória que atingiria outro agente é cancelada antes de se calcular energia, recolha ou depósito. O agente que tentou avançar roda 90 graus. O choque é uma resposta física discreta, sem conservação de momento. O agente não recebe posições globais dos vizinhos. Os obstáculos móveis avançam a 24 px/s, invertem o sentido perante limites, ninho, posições dos recursos, outros obstáculos ou agentes. A trajetória pode por isso divergir entre controladores. O traço laranja indica a direção do movimento.
 
-Para repetir o protocolo da tabela incluída, o comando completo é o seguinte.
+~~~sh
+python main.py --pasta-modelos modelos --semente 9001 --cenario agrupado --obstaculos moveis --agentes 18
+python main.py --pasta-modelos modelos --obstaculos original --agentes 18 --semente 9001 --cenario agrupado --sensores combinado
+~~~
 
-```bash
-python avaliar.py --ajudas com sem --sementes 9001 9002 9003 9004 9005 9006 9007 9008 9009 9010 9011 9012 9013 9014 9015 9016 9017 9018 9019 9020 --duracao 300 --passo 0.05 --processos 6
-```
+O alterna o perfil de obstáculos, A alterna a dimensão, B alterna as perturbações sensoriais, R reinicia, F mostra ou oculta feromonas, H oculta o painel e Espaço pausa. Para o artigo, guarda a captura da arena como foto.png. O painel de avaliação é gerado automaticamente no fim da avaliação.
 
-Sem `--saida`, cada avaliação cria uma pasta com data e hora dentro de
-`resultados/`. Aí ficam o seu próprio `tabela.html`, os dados, os gráficos e o
-relatório estático. A página principal continua ligada ao estudo incluído.
-Para usar uma pasta específica, escolhe um destino sem resultados anteriores.
-Por omissão, `avaliar.py` inclui apenas as três redes com ajuda e os dois
-controladores manuais. A opção `--ajudas com sem` inclui as seis redes.
+## Reprodução entre computadores
 
-## Treinar novas redes
+Para isolar o efeito da plataforma, copia o mesmo lote modelos para os dois computadores e avalia com as mesmas sementes. Compara os dois JSON completos, por exemplo com uma repetição num só processo.
 
-O treino individual e o treino em lote usam a mesma estrutura de pastas. Por
-omissão, cada treino fica num diretório novo dentro de `modelos/treinos/`.
-Os exemplos abaixo usam nomes explícitos para facilitar a seleção posterior.
+~~~sh
+python avaliar.py --pasta-modelos modelos --processos 1 --saida repeticao
+python comparar_execucoes.py resultados/resultados.json repeticao/resultados.json
+~~~
 
-```bash
-python treinar.py --rede mlp --ajuda sem --pasta-saida modelos/treinos/mlp_exemplo
-python treinar_todas.py --geracoes 50 --populacao 50 --duracao 200 --processos 6 --pasta-saida modelos/treinos/lote_2
-```
+O comparador usa modo, condição e semente, ignora os tempos reais e de CPU, verifica as restantes métricas e avisa sobre alterações de código, ambiente e ficheiros. Por omissão exige igualdade exata. Com --tolerancia 1e-8 aceita essa diferença absoluta em valores de vírgula flutuante. Uma divergência nas trajetórias pode resultar de diferenças numéricas pequenas entre plataformas. A repetição exata não é garantida. Para estimar a variabilidade da evolução, repete separadamente o treino com outra --semente-evolucao e outra pasta.
 
-Para visualizar ou avaliar um treino, indica a pasta do lote. Para um treino
-individual, seleciona apenas a rede e a variante que treinaste.
+### Ambiente Docker opcional para treino e avaliação sem janela
 
-```bash
-python main.py --pasta-modelos modelos/treinos/lote_2
-python avaliar.py --pasta-modelos modelos/treinos/lote_2 --ajudas com sem
-python avaliar.py --pasta-modelos modelos/treinos/mlp_exemplo --redes mlp --ajudas sem --testes desempenho
-```
+No diretório do projeto, para uniformizar o ambiente entre membros do grupo, incluindo a arquitetura da imagem, podes usar os comandos seguintes. Usar a mesma imagem guardada é preferível a reconstruí-la em cada máquina. A emulação amd64 pode ser lenta em Macs com Apple Silicon.
 
-O treino em lote guarda também os logs, as configurações de entrada e um manifesto.
-O carregamento aceita os nomes antigos de ficheiros de uma pasta de treino indicada
-com `--pasta-modelos`. Os caminhos individuais `--genoma`, `--genoma-mlp` e
-`--genoma-recorrente`, e as variantes com sufixo `-sem-ajuda`, continuam disponíveis.
+~~~sh
+docker build --platform linux/amd64 -t cin-grupo6 .
+mkdir -p dados
+docker run --rm --platform linux/amd64 -v "$PWD/dados:/dados" cin-grupo6 python treinar_todas.py --geracoes 50 --populacao 50 --duracao 200 --processos 4 --pasta-saida /dados/modelos
+docker run --rm --platform linux/amd64 -v "$PWD/dados:/dados" cin-grupo6 python avaliar.py --pasta-modelos /dados/modelos --processos 4 --saida /dados/resultados
+~~~
 
-## Interpretar os resultados
-
-- O estudo guardado usa 20 sementes de teste de 9001 a 9020. Há cinco mapas de
-  cada cenário por modelo e condição. O treino usou as sementes 101 a 104 e
-  a semente evolutiva 2026. Foi feito um treino por variante.
-- A condição nominal usa 18 agentes. As restantes condições alteram o número
-  de agentes para 10, 50 ou 200, a disposição ou densidade dos obstáculos,
-  o ruído para 10% ou 20% ou as falhas sensoriais para 10% ou 30%.
-  Os obstáculos são estáticos e o stock permanece em 36 recursos.
-- O T100 atribui 300 s às simulações incompletas neste estudo. Lê esse tempo
-  juntamente com a taxa de conclusão. A energia por entrega exclui episódios
-  sem entregas. A tabela global exige uma média válida em cada condição.
-- A *fitness* dá prioridade ao número de entregas. Uma diferença pequena na
-  média global não garante uma vantagem consistente em todos os mapas.
-- A variante sem ajuda oculta seis indicadores temporais explícitos durante o
-  treino e a avaliação. Mantém as feromonas, as regras de base e, no NEAT
-  recorrente, a memória interna de cada agente.
-
-Consulta `simulacoes.csv` para cada episódio, `resumo.csv` para estatísticas por
-modelo e condição e `comparacoes.csv` para diferenças emparelhadas por semente.
-Os intervalos de 95% usam bootstrap com 10 000 reamostragens. Os ficheiros
-`resultados_benchmark.json` e `resultados_benchmark.meta.json` guardam a referência
-nominal no formato anterior.
-
-Os resultados incluídos foram medidos antes da reorganização. O campo
-`codigo_sha256` identifica a implementação usada nessa avaliação. Os caminhos
-dos modelos em `resultados.json` e em `manifesto_treino.json` são relativos à
-pasta `projeto/`. Os genomas, os históricos e os valores medidos foram conservados.
+Neste caso, os ficheiros ficam dentro de dados. Na interface local indica --pasta-modelos dados/modelos.

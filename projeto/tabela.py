@@ -21,7 +21,7 @@ PAGINA = """<!doctype html>
 :root{--ink:#202a2d;--sub:#526165;--rule:#d8dfdf;--accent:#056452}
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
-main{max-width:1220px;margin:clamp(28px,5vw,68px) auto;padding:0 clamp(16px,4vw,48px)}
+main{max-width:1360px;margin:clamp(28px,5vw,68px) auto;padding:0 clamp(16px,4vw,48px)}
 header{display:flex;align-items:center;justify-content:space-between;gap:14px 28px;flex-wrap:wrap}
 h1{font:normal clamp(1.75rem,3.2vw,2.4rem)/1.15 Georgia,"Times New Roman",serif;letter-spacing:-.03em;margin:0}
 label{display:flex;align-items:center;gap:10px;font-size:.92rem;color:var(--sub);max-width:100%}
@@ -105,7 +105,7 @@ footer{margin-top:14px;color:var(--sub);font-size:.86rem;line-height:1.55}
     <strong></strong><small></small>
   </article>
   <article data-metrica="colisoes" data-criterio="min">
-    <h2>Menos colisões por simulação</h2>
+    <h2>Menos colisões com obstáculos</h2>
     <strong></strong><small></small>
   </article>
   <article data-metrica="fitness" data-criterio="max">
@@ -115,7 +115,7 @@ footer{margin-top:14px;color:var(--sub);font-size:.86rem;line-height:1.55}
 </section>
 <div tabindex="0" role="region" aria-label="Valores médios por modelo">
 <table aria-label="Comparação dos modelos" aria-describedby="nota">
-<thead><tr><th scope="col">Modelo</th><th scope="col">Ajuda<br>temporal</th><th scope="col">Entregas</th><th scope="col">Conclusão</th><th scope="col">T100<br>(s)</th><th scope="col">Energia<br>total</th><th scope="col">Energia por<br>entrega</th><th scope="col">Colisões</th><th scope="col">Cobertura</th><th scope="col">Fitness</th></tr></thead>
+<thead><tr><th scope="col">Modelo</th><th scope="col">Ajuda<br>temporal</th><th scope="col">Entregas</th><th scope="col">Conclusão</th><th scope="col">T100<br>(s)</th><th scope="col">Energia<br>total</th><th scope="col">Energia por<br>entrega</th><th scope="col">Colisões<br>obstáculos</th><th scope="col">Colisões<br>entre agentes</th><th scope="col">Cobertura</th><th scope="col">Fitness</th></tr></thead>
 <tbody id="valores"></tbody>
 </table>
 </div>
@@ -126,7 +126,7 @@ footer{margin-top:14px;color:var(--sub);font-size:.86rem;line-height:1.55}
 <p id="lider-global"></p>
 <div tabindex="0" role="region" aria-label="Resultados médios em todas as condições">
 <table aria-labelledby="titulo-global" aria-describedby="protocolo-global nota-global">
-<thead><tr><th scope="col">Modelo</th><th scope="col">Ajuda<br>temporal</th><th scope="col">Entregas</th><th scope="col">Conclusão</th><th scope="col">T100<br>(s)</th><th scope="col">Energia<br>total</th><th scope="col">Energia por<br>entrega</th><th scope="col">Colisões</th><th scope="col">Cobertura</th><th scope="col">Fitness</th></tr></thead>
+<thead><tr><th scope="col">Modelo</th><th scope="col">Ajuda<br>temporal</th><th scope="col">Entregas</th><th scope="col">Conclusão</th><th scope="col">T100<br>(s)</th><th scope="col">Energia<br>total</th><th scope="col">Energia por<br>entrega</th><th scope="col">Colisões<br>obstáculos</th><th scope="col">Colisões<br>entre agentes</th><th scope="col">Cobertura</th><th scope="col">Fitness</th></tr></thead>
 <tbody id="medias-globais"></tbody>
 </table>
 </div>
@@ -142,6 +142,7 @@ footer{margin-top:14px;color:var(--sub);font-size:.86rem;line-height:1.55}
   const corpo = document.getElementById('valores');
   const nomes = {nominal:'Nominal', agentes_10:'10 agentes', agentes_50:'50 agentes',
     agentes_200:'200 agentes', obstaculos_deslocados:'Obstáculos deslocados',
+    obstaculos_moveis:'Obstáculos móveis', combinado:'Ruído 10% + falhas 10%',
     obstaculos_densos:'Obstáculos densos', ruido_10:'Ruído 10%', ruido_20:'Ruído 20%',
     falhas_10:'Falhas 10%', falhas_30:'Falhas 30%'};
   const ordem = ['Aleatório','RW + Feromonas','MLP','Neuroevolução','NEAT Recorrente'];
@@ -149,7 +150,7 @@ footer{margin-top:14px;color:var(--sub);font-size:.86rem;line-height:1.55}
   const modelos = [...estudo.modos].sort((a,b) => ordem.indexOf(base(a))-ordem.indexOf(base(b)) || a.length-b.length);
   const decimal = new Intl.NumberFormat('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2});
   const percentagem = new Intl.NumberFormat('pt-PT',{style:'percent',maximumFractionDigits:1});
-  const campos = ['entregues','concluiu','t100','energia','energia_por_entrega','colisoes','cobertura','fitness'];
+  const campos = ['entregues','concluiu','t100','energia','energia_por_entrega','colisoes','colisoes_agentes','cobertura','fitness'];
   function media(linhas, chave) {
     const numeros = linhas.filter(r => chave !== 'energia_por_entrega' || r.entregues > 0)
       .map(r => r[chave]).filter(Number.isFinite);
@@ -160,7 +161,7 @@ footer{margin-top:14px;color:var(--sub);font-size:.86rem;line-height:1.55}
     return (chave === 'concluiu' || chave === 'cobertura' ? percentagem : decimal).format(valor);
   }
   function nomeModelo(tipo) {
-    return tipo === 'Neuroevolução' ? 'NEAT feedforward' : tipo;
+    return tipo === 'Neuroevolução' ? 'NEAT' : tipo === 'NEAT Recorrente' ? 'NEAT Rec' : tipo;
   }
   function variante(m) {
     const tipo = base(m);
@@ -246,7 +247,7 @@ footer{margin-top:14px;color:var(--sub);font-size:.86rem;line-height:1.55}
     const n = Math.min(...quantidades) === Math.max(...quantidades) ? quantidades[0] : Math.min(...quantidades)+'–'+Math.max(...quantidades);
     document.getElementById('amostra').textContent = 'Médias de '+n+' simulações por modelo · '+cond.num_agentes+' agentes · '+(estudo.num_recursos || 36)+' recursos · Limite de '+estudo.duracao+' s';
     preencherTabela(corpo, medias, destaques(medias));
-    document.getElementById('nota').textContent = 'Os valores a negrito correspondem aos destaques acima. O T100 mede o tempo até à última entrega e assume o limite de '+estudo.duracao+' s nas simulações incompletas. A energia por entrega exclui simulações sem entregas.';
+    document.getElementById('nota').textContent = 'Os valores a negrito correspondem aos destaques acima. O T100 mede o tempo até à última entrega e assume o limite de '+estudo.duracao+' s nas simulações incompletas. A energia por entrega exclui simulações sem entregas. Cada choque entre dois agentes conta uma vez por par em contacto contínuo.';
   }
 
   function mostrarGlobal() {
@@ -285,7 +286,14 @@ footer{margin-top:14px;color:var(--sub);font-size:.86rem;line-height:1.55}
     }
     preencherTabela(document.getElementById('medias-globais'), globais, {}, lideres);
   }
-  for (const c of estudo.condicoes) seletor.add(new Option(nomes[c.nome] || c.nome, c.nome));
+  for (const c of estudo.condicoes) {
+    let nome = nomes[c.nome] || c.nome;
+    if (c.nome === 'combinado') {
+      const perfil = c.perfil_obstaculos === 'moveis' ? 'móveis' : 'originais';
+      nome = c.num_agentes + ' agentes · ' + perfil + ' · ' + nome;
+    }
+    seletor.add(new Option(nome, c.nome));
+  }
   if (estudo.condicoes.some(c => c.nome === 'nominal')) seletor.value = 'nominal';
   seletor.addEventListener('change',mostrar);
   mostrar();
@@ -300,7 +308,7 @@ footer{margin-top:14px;color:var(--sub);font-size:.86rem;line-height:1.55}
 def gerar_tabela(dados, destino):
     campos = (
         "modo", "condicao", "entregues", "concluiu", "t100", "energia",
-        "energia_por_entrega", "colisoes", "cobertura", "fitness"
+        "energia_por_entrega", "colisoes", "colisoes_agentes", "cobertura", "fitness"
     )
     if not all(dados.get(k) for k in ("modos", "condicoes", "duracao", "simulacoes")):
         raise ValueError("Escolhe o resultados.json completo da avaliação.")

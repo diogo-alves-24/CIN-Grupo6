@@ -18,6 +18,7 @@ import signal
 import subprocess
 import sys
 import time
+from simulacao.protocolo import PERFIS_TREINO
 from simulacao.config_neat import TIPOS_REDE
 from simulacao.variantes import AJUDAS, VERSAO_ABLACAO
 from simulacao.caminhos import (PROJETO as PASTA, CONFIGURACOES, FICHEIROS_CONFIG,
@@ -111,7 +112,7 @@ def main():
     pasta_configs.mkdir()
     for tipo, conteudo in configuracoes.items():
         (pasta_configs / FICHEIROS_CONFIG[tipo]).write_bytes(conteudo)
-    comuns = dict(geracoes=a.geracoes, populacao=a.populacao, duracao=a.duracao,
+    comuns = dict(perfis=list(PERFIS_TREINO), geracoes=a.geracoes, populacao=a.populacao, duracao=a.duracao,
                   processos=a.processos, sementes=sementes, semente_evolucao=a.semente_evolucao)
     (saida / 'logs').mkdir()
     execucoes = []
@@ -135,7 +136,7 @@ def main():
     manifesto = saida / 'manifesto_treino.json'
     guardar_manifesto(manifesto, dados)
     print(f'{len(execucoes)} treinos sequenciais | saída: {saida}', flush=True)
-    print(f'Cada treino: {a.geracoes * a.populacao * len(sementes)} episódios; '
+    print(f'Cada treino: {a.geracoes * a.populacao * len(sementes) * len(PERFIS_TREINO)} episódios; '
           f'até {a.processos} processos de avaliação.', flush=True)
     falhou = False
     for indice, execucao in enumerate(execucoes, 1):
@@ -180,7 +181,7 @@ def main():
     if not falhou:
         avaliar = [sys.executable, str(PASTA / 'avaliar.py'), '--redes', *redes,
                    '--ajudas', *ajudas, '--pasta-modelos', str(saida),
-                   '--testes', 'desempenho', '--duracao', '300',
+                   '--duracao', '300',
                    '--processos', str(a.processos), '--saida', str(saida / 'avaliacao')]
         print('Para avaliar depois (não é executado automaticamente):\n' + shlex.join(avaliar))
         print('Para visualizar:\n' + shlex.join([

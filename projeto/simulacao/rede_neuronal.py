@@ -247,6 +247,11 @@ def _camadas_feedforward(genoma):
         conhecidos.update(camada)
 
 
+def produto(vetor, pesos):
+    """Ordem de contração fixa, sem escolher implementações BLAS por dimensão."""
+    return np.einsum('i,ij->j', vetor, pesos, optimize=False)
+
+
 class RedeNeuronal:
     """Feedforward sem estado persistente; pode ser partilhada pelo enxame."""
     def __init__(self, genoma):
@@ -275,7 +280,7 @@ class RedeNeuronal:
         a = np.zeros(self.total)
         a[:ENTRADAS] = entradas
         for colunas, pesos, vies, resposta in self.camadas:
-            a[colunas] = np.tanh(2.5 * (vies + resposta * (a @ pesos)))
+            a[colunas] = np.tanh(2.5 * (vies + resposta * produto(a, pesos)))
         return a[ENTRADAS:ENTRADAS + SAIDAS]
 
     def prever(self, entradas, transporta_recurso=False):
@@ -334,7 +339,7 @@ class RedeRecorrente(RedeNeuronal):
 
     def _propagar(self, entradas):
         w_in, w_rec, bias, response = self.parametros
-        self.estado = np.tanh(2.5 * (bias + response * (entradas @ w_in + self.estado @ w_rec)))
+        self.estado = np.tanh(2.5 * (bias + response * (produto(entradas, w_in) + produto(self.estado, w_rec))))
         return self.estado[:SAIDAS]
 
     def nova_instancia(self):

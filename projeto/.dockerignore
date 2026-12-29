@@ -1,0 +1,6 @@
+.venv
+.git
+**/__pycache__
+modelos
+resultados
+ensaio

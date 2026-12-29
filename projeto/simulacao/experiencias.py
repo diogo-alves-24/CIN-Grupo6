@@ -6,10 +6,10 @@ from simulacao.configuracao import (LARGURA, ALTURA, POSICAO_NINHO, RAIO_NINHO,
                                     ALCANCE_SENSORES, MAX_FEROMONA)
 from simulacao.agente import Obstaculo
 
-PERFIS_OBSTACULOS = ('original', 'deslocados', 'densos')
+PERFIS_OBSTACULOS = ('original', 'deslocados', 'densos', 'moveis')
 PERFIS_SENSORES = (('normal', 0.0, 0.0), ('ruido_10', .10, 0.0),
                    ('ruido_20', .20, 0.0), ('falhas_10', 0.0, .10),
-                   ('falhas_30', 0.0, .30))
+                   ('falhas_30', 0.0, .30), ('combinado', .10, .10))
 
 
 def criar_obstaculos_teste(originais, recursos, perfil, semente):
@@ -18,6 +18,8 @@ def criar_obstaculos_teste(originais, recursos, perfil, semente):
         raise ValueError('Perfil de obstáculos desconhecido.')
     if perfil == 'original':
         return originais
+    if perfil == 'moveis':
+        perfil = 'deslocados'  # par fixo/móvel com geometria inicial idêntica
     rng = random.Random(f'obstaculos:{semente}:{perfil}')
     resultado = list(originais) if perfil == 'densos' else []
     quantidade = 3 if perfil == 'densos' else max(4, len(originais))

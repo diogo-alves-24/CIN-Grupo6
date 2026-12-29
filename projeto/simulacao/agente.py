@@ -9,15 +9,18 @@ from simulacao.configuracao import (RAIO_AGENTE, RAIO_RECURSO, RAIO_NINHO,
     PENALIZACAO_VELOCIDADE, CUSTO_ENERGIA_TEMPO, JANELA_MEMORIA)
 from simulacao.controladores import ControladorAleatorio, ControladorEnxame, ControladorNeuronal, MODOS_NEURONAIS
 from simulacao.sensores import observar
+from simulacao.fisica import intercepta
 
 class Agente:
-    def __init__(self, numero, modo='Aleatório', rede=None):
+    def __init__(self, numero, modo='Aleatório', rede=None, rng=None):
+        self.rng = rng if rng is not None else random.Random(numero)
+        self.impacto_movel = False
         self.perturbador = None
         self.numero = numero
-        self.posicao = POSICAO_NINHO + pygame.Vector2(random.uniform(-12, 12), random.uniform(-12, 12))
-        self.orientacao = random.uniform(-math.pi, math.pi)
-        self.velocidade = random.uniform(65., VELOCIDADE_MAXIMA)
-        self.controlador = (ControladorAleatorio() if modo == 'Aleatório' else ControladorNeuronal(rede) if modo in MODOS_NEURONAIS else ControladorEnxame(modo))
+        self.posicao = POSICAO_NINHO.copy()  # a arena distribui a equipa sem sobreposições
+        self.orientacao = self.rng.uniform(-math.pi, math.pi)
+        self.velocidade = self.rng.uniform(65., VELOCIDADE_MAXIMA)
+        self.controlador = (ControladorAleatorio(self.rng) if modo == 'Aleatório' else ControladorNeuronal(rede, self.rng) if modo in MODOS_NEURONAIS else ControladorEnxame(modo, self.rng))
         self.modo = modo
         self.papel = 'EXPLORADOR'
         self.tempo_sem_recursos = 0.0
@@ -60,7 +63,7 @@ class Agente:
         self.instante_recolha = 0.0
         self.distancia_recolha_ninho = 0.0  # somente para o avaliador, não para a rede
 
-    def atualizar(self, delta_tempo, recursos, obstaculos, feromonas):
+    def atualizar(self, delta_tempo, recursos, obstaculos, feromonas, contactos=None):
         self.observacao = observar(self, recursos, obstaculos,
                                   feromonas if self.modo != 'Aleatório' else None)
         if self.perturbador is not None:
@@ -120,20 +123,23 @@ class Agente:
             self.colisoes_borda += 1
         self._em_borda = borda
         self.relogio += delta_tempo
-        contacto = False
+        contacto = self.impacto_movel
+        self.impacto_movel = False
         for obstaculo in obstaculos:
-            diferenca = proxima - obstaculo.centro
             limite = obstaculo.raio + RAIO_AGENTE
-            if diferenca.length_squared() < limite**2:
+            if intercepta(self.posicao, proxima, obstaculo.centro, limite):
+                diferenca = self.posicao - obstaculo.centro
                 normal = diferenca.normalize() if diferenca.length_squared() else pygame.Vector2(1,0)
                 contacto = True
-                proxima = obstaculo.centro + normal * limite
-                self.orientacao = math.atan2(normal.y, normal.x) + random.uniform(-.4, .4)
+                proxima = self.posicao.copy()
+                self.orientacao = math.atan2(normal.y, normal.x) + self.rng.uniform(-.4, .4)
         if contacto and not self._em_contacto:
             self.colisoes += 1
         self._em_contacto = contacto
         proxima.x = max(RAIO_AGENTE, min(LARGURA - RAIO_AGENTE, proxima.x))
         proxima.y = max(RAIO_AGENTE, min(ALTURA - RAIO_AGENTE, proxima.y))
+        if contactos is not None:
+            proxima = contactos.tentar(self, proxima)
         deslocamento = proxima - self.posicao
         # Energia em unidades simuladas: custo de distância, penalização
         # quadrática da velocidade e custo basal por segundo.

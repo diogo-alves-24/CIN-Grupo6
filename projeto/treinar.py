@@ -24,6 +24,7 @@ from simulacao.config_neat import TIPOS_REDE, VERSAO_MOTOR
 from simulacao.controladores import MODO_POR_VARIANTE
 from simulacao.variantes import AJUDAS, VERSAO_ABLACAO, validar_ajuda
 import numpy as np
+from simulacao.protocolo import PERFIS_TREINO, ambiente, codigo
 from simulacao.avaliacao import _tarefa, VERSAO_AVALIACAO
 from simulacao.evolucao import criar_populacao
 from simulacao.rede_neuronal import guardar_genoma, resumo_genoma
@@ -112,7 +113,12 @@ def treinar(geracoes, populacao, duracao, processos, sementes=SEMENTES_TREINO,
     variante.mkdir(parents=True, exist_ok=True)
     config.save(str(arquivo_config))
     parametros = dict(ajuda_temporal=ajuda_temporal, versao_ablacao=VERSAO_ABLACAO,
-                      motor_evolutivo=VERSAO_MOTOR, atualizacao_recorrente='sincrona_por_passo' if tipo_rede == 'neat_recorrente' else None, ambiente='nominal_18_original_sem_ruido', modo_fuga=False, versao_avaliacao=VERSAO_AVALIACAO, rede=tipo_rede, sementes=list(sementes), duracao=duracao,
+                      motor_evolutivo=VERSAO_MOTOR,
+                      atualizacao_recorrente='sincrona_por_passo' if tipo_rede == 'neat_recorrente' else None,
+                      ambiente=ambiente(), codigo_sha256=codigo(), perfis=list(PERFIS_TREINO),
+                      num_agentes=18, ruido=0., falha=0., modo_fuga=False,
+                      versao_avaliacao=VERSAO_AVALIACAO, rede=tipo_rede,
+                      sementes=list(sementes), duracao=duracao,
                       passo=PASSO, cenario=CENARIO, populacao=populacao, geracoes=geracoes,
                       processos=processos, semente_evolucao=semente_evolucao,
                       peso_piores=PESO_PIORES, fracao_piores=FRACAO_PIORES,
@@ -126,7 +132,7 @@ def treinar(geracoes, populacao, duracao, processos, sementes=SEMENTES_TREINO,
     def avaliar_geracao(genomas, _config):
         lista = [g for _, g in genomas]
         tarefas = [(g, list(sementes), duracao, PASSO, modo,
-                    PESO_PIORES, FRACAO_PIORES, CENARIO) for g in lista]
+                    PESO_PIORES, FRACAO_PIORES, CENARIO, PERFIS_TREINO) for g in lista]
         # O motor possui RNG privado. Restaura-se também o RNG global do
         # chamador depois das simulações sequenciais.
         estado_aleatorio = random.getstate()
@@ -142,7 +148,7 @@ def treinar(geracoes, populacao, duracao, processos, sementes=SEMENTES_TREINO,
 
     print(f'{tipo_rede.upper()} | {ajuda_temporal} ajuda temporal | população {populacao} | {geracoes} gerações | {duracao:.0f} s por '
           f'simulação | {len(sementes)} sementes por genoma {list(sementes)} '
-          f'({populacao * len(sementes)} simulações por geração) | {processos} processo(s)',
+          f'({populacao * len(sementes) * len(PERFIS_TREINO)} simulações por geração) | {processos} processo(s)',
           flush=True)
     try:
         pop.run(avaliar_geracao, geracoes)

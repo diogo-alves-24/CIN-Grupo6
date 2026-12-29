@@ -1,5 +1,6 @@
 import math
 import random
+from simulacao.fisica import Contactos, Movimento, distribuir, PASSO_MAX
 from simulacao.rede_neuronal import criar_rede, tipo_genoma
 from simulacao.variantes import ajuda_genoma
 import pygame
@@ -30,7 +31,7 @@ class Simulacao:
         self.semente = int(semente)
         self.perfil_obstaculos = perfil_obstaculos
         self.ruido, self.falha = float(ruido), float(falha)
-        random.seed(semente)
+        self.rng = random.Random(self.semente)
         self.modo = modo
         self.genoma = genoma
         if modo in MODOS_NEURONAIS and genoma is None:
@@ -46,16 +47,17 @@ class Simulacao:
             # A criação/reinicialização de Simulacao começa com estados a zero.
             return rede.nova_instancia() if rede is not None else None
         self.obstaculos = self._criar_obstaculos()
-        # Reproduz a sequência histórica de 18 agentes para criar o mapa.
-        # O mapa não pode depender do N avaliado. Com N=18 mantém a versão anterior.
-        referencia = [Agente(i, modo, rede_do_agente()) for i in range(18)]
-        estado_mapa = random.getstate()
-        self.agentes = referencia[:num_agentes]
-        self.agentes.extend(Agente(i, modo, rede_do_agente()) for i in range(18, num_agentes))
-        random.setstate(estado_mapa)
+        self.agentes = [
+            Agente(i, modo, rede_do_agente(), random.Random(f'agente:{self.semente}:{i}'))
+            for i in range(num_agentes)
+        ]
         self.recursos = self._criar_recursos()
         self.obstaculos = criar_obstaculos_teste(self.obstaculos, self.recursos,
                                                perfil_obstaculos, self.semente)
+        distribuir(self.agentes, self.obstaculos, self.recursos, self.semente)
+        self.contactos = Contactos(self.agentes)
+        self.movimento = Movimento(self.obstaculos, self.semente) if perfil_obstaculos == 'moveis' else None
+        self.turno = 0
         if ruido or falha:
             for agente in self.agentes:
                 agente.perturbador = PerturbadorSensores(self.semente, agente.numero, ruido, falha)
@@ -102,17 +104,17 @@ class Simulacao:
         for i in range(NUM_RECURSOS):
             for _ in range(400):
                 if self.cenario == 'proximo':
-                    angulo = random.uniform(0, math.tau)
-                    raio = random.uniform(160, 245)
+                    angulo = self.rng.uniform(0, math.tau)
+                    raio = self.rng.uniform(160, 245)
                     candidata = POSICAO_NINHO + pygame.Vector2(
                         math.cos(angulo) * raio, math.sin(angulo) * raio)
                 elif self.cenario == 'disperso':
-                    candidata = pygame.Vector2(random.uniform(25, LARGURA - 25),
-                                               random.uniform(25, ALTURA - 25))
+                    candidata = pygame.Vector2(self.rng.uniform(25, LARGURA - 25),
+                                               self.rng.uniform(25, ALTURA - 25))
                 else:
                     centro = grupos[i % len(grupos)]
-                    candidata = pygame.Vector2(centro.x + random.gauss(0, 42),
-                                               centro.y + random.gauss(0, 42))
+                    candidata = pygame.Vector2(centro.x + self.rng.gauss(0, 42),
+                                               centro.y + self.rng.gauss(0, 42))
                 if (20 < candidata.x < LARGURA-20 and 20 < candidata.y < ALTURA-20
                         and self._posicao_recurso_valida(candidata)):
                     resultado.append(Recurso(candidata))
@@ -136,11 +138,26 @@ class Simulacao:
 
     def atualizar(self, delta_tempo):
         if self.em_pausa or self.terminada: return
+        if not math.isfinite(delta_tempo) or delta_tempo <= 0:
+            raise ValueError('Passo inválido.')
+        while delta_tempo > PASSO_MAX + 1e-12 and not self.terminada:
+            self._passo(PASSO_MAX)
+            delta_tempo -= PASSO_MAX
+        if not self.terminada:
+            self._passo(delta_tempo)
+
+    def _passo(self, delta_tempo):
         self.tempo_decorrido += delta_tempo
+        if self.movimento:
+            self.movimento.avancar(delta_tempo, self.obstaculos, self.recursos, self.agentes)
         self.feromonas.atualizar(delta_tempo)
-        for agente in self.agentes:
-            agente.atualizar(delta_tempo, self.recursos,
-                             self.obstaculos, self.feromonas)
+        n = len(self.agentes)
+        for i in range(n):
+            agente = self.agentes[(self.turno+i) % n]
+            agente.atualizar(delta_tempo, self.recursos, self.obstaculos,
+                             self.feromonas, self.contactos)
+        self.contactos.fechar_passo()
+        self.turno = (self.turno + 1) % n
         self._registar_cobertura()
 
         if sum(a.entregas for a in self.agentes) == len(self.recursos):

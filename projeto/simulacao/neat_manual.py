@@ -259,10 +259,10 @@ de ligações (mínimo 1). O termo paramétrico usa médias nos genes homólogos
         excesso += sum(i > max_a for i in set(b) - set(a))
         disjuntos = len(set(a) ^ set(b)) - excesso
         pesos = sum(abs(a[i].weight - b[i].weight)
-                    + float(a[i].enabled != b[i].enabled) for i in comuns) / max(1, len(comuns))
+                    + float(a[i].enabled != b[i].enabled) for i in sorted(comuns)) / max(1, len(comuns))
         nos_comuns = set(self.nodes) & set(outro.nodes)
         vieses = sum(abs(self.nodes[k].bias - outro.nodes[k].bias)
-                     for k in nos_comuns) / max(1, len(nos_comuns))
+                     for k in sorted(nos_comuns)) / max(1, len(nos_comuns))
         n = max(1, len(a), len(b))
         return (cfg.compatibility_excess_coefficient * excesso / n
                 + cfg.compatibility_disjoint_coefficient * disjuntos / n

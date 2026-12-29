@@ -3,7 +3,7 @@
 Entradas/decisões da MLP continuam estritamente LOCAIS. Só o avaliador pode
 medir cobertura global do mapa e energia total do enxame.
 
-Os termos secundários estão em [0, 1] e os pesos absolutos somam 955.
+Os termos secundários estão em [0, 1] e os pesos absolutos somam 990.
 Por isso, uma entrega extra (+1000) vale sempre mais do que quaisquer ganhos
 nos critérios secundários. Os pesos e escalas são propostas experimentais,
 não parâmetros otimizados cientificamente.
@@ -15,11 +15,11 @@ import numpy as np
 from simulacao.configuracao import (VELOCIDADE_MAXIMA, CUSTO_ENERGIA_DISTANCIA,
                                     PENALIZACAO_VELOCIDADE, CUSTO_ENERGIA_TEMPO,
                                     POSICAO_NINHO)
+from simulacao.protocolo import VERSAO_AVALIACAO
 from simulacao.mundo import Simulacao
 from simulacao.controladores import MODOS_NEURONAIS
 
 PESO_ENTREGA = 1000.0
-VERSAO_AVALIACAO = 'paredes_transporte_sem_fuga_v1'
 
 PESO_RAPIDEZ = 350.0
 PESO_TRANSPORTE = 100.0  # duração recolha -> entrega, só cargas entregues
@@ -28,6 +28,7 @@ PESO_PROGRESSO_REGRESSO = 35.0  # progresso FINAL, não acumulado (evita loops)
 PESO_COBERTURA = 80.0
 PESO_ENERGIA = 120.0
 PESO_COLISOES = 70.0
+PESO_PARES = 35.0
 PESO_TEMPO_BLOQUEADO = 50.0
 
 # Uma colisão com obstáculo conta como 1; contacto de borda como 0.25.
@@ -42,7 +43,7 @@ def limitar01(valor):
 
 def calcular_aptidao(tempos_entrega, duracao, energia, colisoes, colisoes_borda,
                      tempo_bloqueado, cobertura, num_agentes, num_recursos,
-                     progresso_regresso=0.0, tempos_transporte=None):
+                     progresso_regresso=0.0, tempos_transporte=None, colisoes_agentes=0):
     """Devolve (fitness, métricas normalizadas); não consulta dados globais da MLP.
 
     Escalas constantes para um mesmo cenário e duração, sem normalização por
@@ -80,6 +81,7 @@ def calcular_aptidao(tempos_entrega, duracao, energia, colisoes, colisoes_borda,
     energia_n = limitar01(energia / energia_limite)
     eventos = max(0.0, colisoes) + PESO_CONTATO_BORDA * max(0.0, colisoes_borda)
     escala_colisoes = num_agentes * max(1.0, duracao / 30.0) * REFERENCIA_COLISOES_POR_AGENTE_30S
+    pares_n = limitar01(colisoes_agentes / escala_colisoes)
     colisoes_n = limitar01(eventos / escala_colisoes)
     bloqueado_n = limitar01(tempo_bloqueado / (num_agentes * duracao))
 
@@ -92,6 +94,7 @@ def calcular_aptidao(tempos_entrega, duracao, energia, colisoes, colisoes_borda,
         + PESO_COBERTURA * cobertura
         - PESO_ENERGIA * energia_n
         - PESO_COLISOES * colisoes_n
+        - PESO_PARES * pares_n
         - PESO_TEMPO_BLOQUEADO * bloqueado_n
     )
     componentes = {
@@ -102,6 +105,7 @@ def calcular_aptidao(tempos_entrega, duracao, energia, colisoes, colisoes_borda,
         'cobertura': cobertura,
         'energia_norm': energia_n,
         'colisoes_norm': colisoes_n,
+        'pares_norm': pares_n,
         'bloqueado_norm': bloqueado_n,
     }
     return float(pontuacao), componentes
@@ -146,7 +150,8 @@ def simular(modo, semente, duracao, passo=0.05, genoma=None, cenario='variado',
     pontuacao, componentes = calcular_aptidao(
         tempos, duracao, energia, colisoes, bordas, tempo_bloqueado,
         sim.cobertura, len(sim.agentes), n,
-        progresso_regresso=progresso_carga, tempos_transporte=transportes_entregues
+        progresso_regresso=progresso_carga, tempos_transporte=transportes_entregues,
+        colisoes_agentes=sim.contactos.total
     )
     return dict(
         num_recursos=n,
@@ -160,6 +165,9 @@ def simular(modo, semente, duracao, passo=0.05, genoma=None, cenario='variado',
         bordas=float(bordas),
         energia=float(energia),
         colisoes=float(colisoes),
+        colisoes_agentes=float(sim.contactos.total),
+        colisoes_por_agente=2*sim.contactos.total/len(sim.agentes),
+        percurso_obstaculos=sim.movimento.percurso if sim.movimento else 0.0,
         bloqueios=float(bloqueios),
         tempo_bloqueado=float(tempo_bloqueado),
         concluiu=float(sim.terminada),
@@ -171,7 +179,7 @@ def simular(modo, semente, duracao, passo=0.05, genoma=None, cenario='variado',
 def agregar_resultados(resultados, peso_piores=0.20, fracao_piores=0.25):
     """Média das métricas e fitness robusta (média + pior quartil).
 
-    Com quatro sementes, o pior quartil corresponde à pior semente.
+    Com quatro sementes e o perfil original, o pior quartil corresponde ao pior episódio.
     Não confundir fitness robusta (seleção durante treino) com a fitness
     individual apresentada no benchmark das sementes de teste.
     """
@@ -190,11 +198,12 @@ def agregar_resultados(resultados, peso_piores=0.20, fracao_piores=0.25):
 
 
 def avaliar(genoma, sementes, duracao, passo=0.05, modo='Neuroevolução',
-           peso_piores=0.20, fracao_piores=0.25, cenario='variado'):
+           peso_piores=0.20, fracao_piores=0.25, cenario='variado', perfis=('original',)):
     """Usa sementes idênticas para todos os genomas da mesma geração."""
     if not sementes:
         raise ValueError('É preciso indicar pelo menos uma semente.')
-    resultados = [simular(modo, s, duracao, passo, genoma, cenario) for s in sementes]
+    resultados = [simular(modo, s, duracao, passo, genoma, cenario, perfil_obstaculos=perfil)
+                  for perfil in perfis for s in sementes]
     return agregar_resultados(resultados, peso_piores, fracao_piores)
 
 

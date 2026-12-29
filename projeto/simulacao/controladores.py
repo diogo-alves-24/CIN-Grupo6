@@ -14,29 +14,30 @@ MODOS_NEURONAIS = tuple(VARIANTE_POR_MODO)
 # As cinco teclas anteriores conservam a ordem; 6, 7 e 8 são as novas variantes.
 MODOS = ('Aleatório', 'RW + Feromonas', *MODOS_NEURONAIS)
 NOMES_MODOS = ('RANDOM WALK', 'RW + FEROMONAS',
-               'NEAT | COM AJUDA', 'MLP | COM AJUDA', 'RECORRENTE | COM AJUDA',
-               'NEAT | SEM AJUDA', 'MLP | SEM AJUDA', 'RECORRENTE | SEM AJUDA')
+               'NEAT | COM AJUDA', 'MLP | COM AJUDA', 'NEAT REC | COM AJUDA',
+               'NEAT | SEM AJUDA', 'MLP | SEM AJUDA', 'NEAT REC | SEM AJUDA')
 
 def normalizar(vetor):
     return vetor.normalize() if vetor.length_squared() > 0.00001 else pygame.Vector2()
 
 class ControladorAleatorio:
-    def __init__(self):
-        self.rotacao = random.uniform(-1, 1)
-        self.tempo_ate_rotacao = random.uniform(.1, 1)
+    def __init__(self, rng=random):
+        self.rng = rng
+        self.rotacao = self.rng.uniform(-1, 1)
+        self.tempo_ate_rotacao = self.rng.uniform(.1, 1)
 
     def direcao(self, delta_tempo, observacao, agente):
         self.tempo_ate_rotacao -= delta_tempo
         if self.tempo_ate_rotacao <= 0:
-            self.tempo_ate_rotacao = random.uniform(.2, 1)
-            self.rotacao = random.uniform(-1, 1)
+            self.tempo_ate_rotacao = self.rng.uniform(.2, 1)
+            self.rotacao = self.rng.uniform(-1, 1)
         frente = pygame.Vector2(math.cos(agente.orientacao), math.sin(agente.orientacao))
         return frente.rotate_rad(self.rotacao * .38)
 
 class ControladorEnxame:
-    def __init__(self, modo):
+    def __init__(self, modo, rng=random):
         self.modo = modo
-        self.aleatorio = ControladorAleatorio()
+        self.aleatorio = ControladorAleatorio(rng)
 
     def direcao(self, delta_tempo, observacao, agente):
         obs = observacao
@@ -72,9 +73,9 @@ class ControladorNeuronal:
     """
     GANHO = 1.5
 
-    def __init__(self, rede):
+    def __init__(self, rede, rng=random):
         self.rede = rede
-        self.base = ControladorEnxame('RW + Feromonas')
+        self.base = ControladorEnxame('RW + Feromonas', rng)
 
     def direcao(self, delta_tempo, observacao, agente):
         o = observacao
